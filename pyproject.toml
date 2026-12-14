@@ -1,0 +1,76 @@
+[build-system]
+requires = ["setuptools>=77"]  # 77: SPDX `license` strings (PEP 639)
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-server-rew"
+dynamic = ["version"]  # from rew_subopt.__version__ (the one source; rew_mcp re-exports it)
+description = "Automated multi-sub measurement and optimization: a CLI (rew-subopt) and an MCP server over one engine, with REW as the viewer"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Nicholas E. Andrade" }]
+requires-python = ">=3.11"
+keywords = ["mcp", "mcp-server", "rew", "room-eq-wizard", "subwoofer", "minidsp", "audio"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+]
+# Every runtime dependency the design needs is declared here, once, so parallel work never edits this list.
+dependencies = [
+    "mcp>=2.3,<3",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "sounddevice>=0.4.6",  # imported lazily, inside rew_subopt/audio.py functions only (needs PortAudio)
+    "soundfile>=0.12",
+    "matplotlib>=3.8",
+    "httpx>=0.27",  # the REW API client
+]
+
+[project.urls]
+Homepage = "https://github.com/SDNick484/mcp-server-rew"
+Issues = "https://github.com/SDNick484/mcp-server-rew/issues"
+Changelog = "https://github.com/SDNick484/mcp-server-rew/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "anyio>=4", "ruff>=0.6", "mypy>=1.11"]
+
+[project.scripts]
+rew-subopt = "rew_subopt.cli:main"
+mcp-server-rew = "rew_mcp.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "rew_subopt.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not integration and not hardware'"
+markers = [
+    "integration: needs a live REW with its API enabled (deselected by default)",
+    "hardware: needs the real audio devices and miniDSP (deselected by default)",
+]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify
+select = ["E", "W", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+files = ["src", "scripts"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["sounddevice", "soundfile", "scipy", "scipy.*", "matplotlib", "matplotlib.*"]
+ignore_missing_imports = true
