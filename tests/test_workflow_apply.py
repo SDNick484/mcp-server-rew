@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -264,7 +265,9 @@ def test_cli_shows_the_diff_and_stops_on_no(
     monkeypatch.setattr("builtins.input", lambda msg="": asked.append(msg) or "n")
     assert main(["apply"]) == 1
     out = capsys.readouterr().out
-    assert "Changes:" in out and "Sub A gain: 0 dB -> " in out and "Nothing changed." in out
+    assert "Changes:" in out and "Nothing changed." in out
+    # At least one owned setting is listed with its old and new value; which ones change depends on the optimizer.
+    assert re.search(r"^  (Sub [AB]|Input) [^:]+: .+ -> .+$", out, re.M)
     assert len(asked) == 1 and "backup is saved first" in asked[0]
     assert fake.writes() == [] and write_log(open_session("cli")) == []
 
