@@ -17,3 +17,4 @@
 ### Fixed
 
 - Room simulator: the modal sum now carries the missing c^2 factor, so room modes have their physical strength relative to the direct sound (previously about 1e-5 of it); the `small` and `medium` presets now show real modal peaks and seat-to-seat differences.
+- `optimize` and `rank` workflows and reports: `optimize` loads a round's derived responses, runs the optimizer, writes `result.json` (with a hash of the inputs so a rerun is shown identical), PNG plots and a text summary (per-seat deviation from the house curve and the Dirac hand-off note), and pushes `R<n> S<seat> predicted` to REW when it is up; `rank` lists rounds by ranking score and refuses rounds whose seats, AVR volume, or scoring differ.

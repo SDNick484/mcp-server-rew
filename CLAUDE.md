@@ -33,6 +33,12 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/capture.py`: one capture's signal processing: `build_stimulus` (click, gap, sweep), `analyse` (reference-aligned IR and response, raising `CaptureRejected`), `combine_takes`, `estimate_drift`, `pink_noise`
 - `src/rew_subopt/cal.py`: mic calibration files (`load_cal`, `parse_cal`): magnitude correction on the grid and the SPL scale from the sensitivity line
 - `src/rew_subopt/optimize.py`: the two-stage optimizer (`optimize`, `evaluate`, `seat_weights`, `boost_into_null`): seeded differential evolution plus a polish, hard limits enforced in the parameter space, quantized results scored with `filters`; pure, no I/O
+- `src/rew_subopt/workflow/__init__.py`: the package for engine workflows shared by the CLI and the MCP server
+- `src/rew_subopt/workflow/optimize.py`: `optimize_round` (load a round's derived responses, optimize, write `result.json`, summary and plots, push predictions to REW or warn), `load_round_responses`, `read_result`
+- `src/rew_subopt/workflow/rank.py`: `rank_rounds`, listing optimized rounds by ranking score and raising `RankRefused` when `Session.comparable` or the scoring settings differ
+- `src/rew_subopt/report.py`: `RoundData`, the text summary with per-seat deviation from the house curve and the hand-off note, and the matplotlib plots (Agg backend, imported lazily)
+- `src/rew_subopt/commands/optimize.py`: `optimize [--round N]`, prints the summary, file paths, and REW warnings
+- `src/rew_subopt/commands/rank.py`: `rank`, prints the ranking table
 
 ## Verification gate
 
