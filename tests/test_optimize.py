@@ -125,11 +125,13 @@ def test_evaluate_reports_every_term() -> None:
     assert t.gain_above_zero_db == pytest.approx(1.0)
     assert t.boost_db == pytest.approx(3.5)
     assert t.q_excess == pytest.approx(4.0)
+    efficiency = cfg.efficiency_penalty_per_db * max(t.efficiency_drop_db - cfg.efficiency_allowance_db, 0.0)
     expected = (
         cfg.weight_seat_variance * t.seat_variance_db2
         + cfg.weight_target * t.target_deviation_db
         + cfg.boost_penalty_per_db * 4.5
         + 0.4
+        + efficiency
     )
     assert t.score == pytest.approx(expected)
     assert ev.stage1_terms.boost_db == pytest.approx(2.0)  # the shared band is not part of stage 1
@@ -138,6 +140,8 @@ def test_evaluate_reports_every_term() -> None:
     assert head["B"].gain_cut_db == pytest.approx(3.0)
     assert head["B"].max_cut_db >= head["B"].mean_cut_db > 0.0
     assert ev.max_seat_spread_db > 0.0 and ev.worst_null_db >= 0.0
+    assert ev.efficiency_db <= 0.0
+    assert ev.stage1_terms.efficiency_drop_db == t.efficiency_drop_db  # shared PEQ scales the sum and its bound alike
 
 
 def test_rejects_bad_inputs() -> None:
@@ -220,9 +224,15 @@ def test_inverting_a_sub_in_the_data_flips_only_its_polarity() -> None:
 @pytest.mark.parametrize("shared_eq", ["light", "target"])
 def test_optimized_seat_variance_and_rank_beat_baseline(preset: str, shared_eq: str) -> None:
     r = _cached(preset, shared_eq)
-    assert r.optimized.terms.seat_variance_db2 < 0.5 * r.baseline.terms.seat_variance_db2
+    # The small preset only halved its seat variance, and only narrowed its worst seat spread, by cancelling the
+    # subs (about 4.4 dB of output lost). Without cancellation the best is about 0.55 of the baseline at any budget,
+    # and its worst single-frequency spread gets wider.
+    ratio = 0.7 if preset == "small" else 0.5
+    assert r.optimized.terms.seat_variance_db2 < ratio * r.baseline.terms.seat_variance_db2
     assert r.optimized.rank_score < r.baseline.rank_score
-    assert r.optimized.max_seat_spread_db < r.baseline.max_seat_spread_db
+    if preset != "small":
+        assert r.optimized.max_seat_spread_db < r.baseline.max_seat_spread_db
+    assert r.optimized.terms.efficiency_drop_db <= FAST.efficiency_allowance_db + 0.1
 
 
 def test_target_mode_fits_the_target_better_than_baseline() -> None:
@@ -241,6 +251,7 @@ def test_reruns_are_identical() -> None:
     assert first.optimized.headroom == second.optimized.headroom
     assert first.polarity_scores == second.polarity_scores
     assert first.optimized.rank_score == second.optimized.rank_score
+    assert first.optimized.efficiency_db == second.optimized.efficiency_db
 
 
 def test_light_cuts_peaks_and_never_boosts() -> None:
@@ -264,6 +275,79 @@ def test_off_leaves_shared_peq_empty() -> None:
     r = _run(_h(medium_room()), dataclasses.replace(TINY, shared_eq="off"))
     assert not _active(r.optimized.state.input_peq)
     assert r.optimized.rank_score == r.optimized.stage1_terms.score_without_target
+
+
+# --- output lost to cancellation ----------------------------------------------------------------------------------
+
+
+def _line() -> np.ndarray:
+    # Two identical subs 1 m apart on the line through three seats, in a modal room (`direct_path=False`, so the
+    # simulator's modal scale does not matter). Inverting B and delaying it makes the seats alike by cancelling the
+    # pair: without the efficiency term the solver gives up more than 8 dB of output that way.
+    subs = {"A": Source((0.5, 2.5, 1.0)), "B": Source((1.5, 2.5, 1.0))}
+    seats = {"Seat 1": (4.0, 2.5, 1.0), "Seat 2": (5.0, 2.5, 1.0), "Seat 3": (6.0, 2.5, 1.0)}
+    return Scenario(Room((8.0, 5.0, 3.0), direct_path=False), subs, seats).h_matrix(GRID)
+
+
+def _neutral() -> DspState:
+    return DspState({k: OutputSettings(peq=bypassed_bands(2)) for k in LABELS}, ())
+
+
+def test_efficiency_is_the_sum_against_the_coherent_sum() -> None:
+    cfg = OptimizeConfig()
+    target = np.zeros(GRID.size)
+    h = _h(small_room())
+    one = evaluate(_neutral(), h[:1], GRID, ["A"], seat_weights(3, cfg), cfg, target)
+    assert one.efficiency_db == pytest.approx(0.0, abs=1e-12)  # a single sub cannot cancel
+    assert one.terms.efficiency_drop_db == pytest.approx(0.0, abs=1e-12)
+    # Two identical subs in one spot: in phase they reach the coherent sum, inverted they cancel completely.
+    same = np.stack([h[0], h[0]])
+    w = seat_weights(3, cfg)
+    added = evaluate(_neutral(), same, GRID, LABELS, w, cfg, target)
+    assert added.efficiency_db == pytest.approx(0.0, abs=1e-9)
+    flipped = dataclasses.replace(_neutral(), outputs={**_neutral().outputs, "B": OutputSettings(invert=True)})
+    cancelled = evaluate(flipped, same, GRID, LABELS, w, cfg, target)
+    assert cancelled.efficiency_db < -100.0
+    assert cancelled.terms.efficiency_drop_db == pytest.approx(-cancelled.efficiency_db, abs=1e-9)
+    expected = cfg.efficiency_penalty_per_db * (cancelled.terms.efficiency_drop_db - cfg.efficiency_allowance_db)
+    assert cancelled.terms.score == pytest.approx(cfg.weight_target * cancelled.terms.target_deviation_db + expected)
+    # A sub cut is headroom, not cancellation: B at -6 dB in phase still reaches its coherent sum.
+    cut = dataclasses.replace(_neutral(), outputs={**_neutral().outputs, "B": OutputSettings(gain_db=-6.0)})
+    assert evaluate(cut, same, GRID, LABELS, w, cfg, target).efficiency_db == pytest.approx(0.0, abs=1e-9)
+
+
+def test_reference_efficiency_does_not_depend_on_wiring() -> None:
+    # The reference is the better polarity case, so a sub wired inverted is not a free 'improvement' to cancel into.
+    cfg = OptimizeConfig()
+    h = _line()
+    w = seat_weights(3, cfg)
+    target = np.zeros(GRID.size)
+    plain = evaluate(_neutral(), h, GRID, LABELS, w, cfg, target)
+    h[1] = -h[1]
+    wired = evaluate(_neutral(), h, GRID, LABELS, w, cfg, target)
+    assert min(plain.terms.efficiency_drop_db, wired.terms.efficiency_drop_db) == pytest.approx(0.0, abs=1e-12)
+    # One reference for both: efficiency plus drop is the reference efficiency.
+    reference = plain.efficiency_db + plain.terms.efficiency_drop_db
+    assert wired.efficiency_db + wired.terms.efficiency_drop_db == pytest.approx(reference, abs=1e-9)
+    assert reference == pytest.approx(max(plain.efficiency_db, wired.efficiency_db), abs=1e-12)
+
+
+def test_line_cancels_without_the_efficiency_term() -> None:
+    # The case is real: with the term switched off the solver gives up several dB to cancellation.
+    cfg = dataclasses.replace(TINY, efficiency_penalty_per_db=0.0)
+    r = _run(_line(), cfg, max_delay_ms=10.0)
+    assert r.optimized.terms.efficiency_drop_db > 4.0
+
+
+@pytest.mark.parametrize("shared_eq", ["light", "target", "off"])
+def test_does_not_win_by_cancelling_the_subs(shared_eq: str) -> None:
+    cfg = dataclasses.replace(FAST, shared_eq=shared_eq)
+    r = _run(_line(), cfg, max_delay_ms=10.0)
+    # The penalty is a hinge, so the solver may sit on the allowance; quantizing the delay can move it a little.
+    assert r.optimized.terms.efficiency_drop_db <= cfg.efficiency_allowance_db + 0.1
+    assert r.optimized.efficiency_db >= r.baseline.efficiency_db - cfg.efficiency_allowance_db - 0.1
+    assert r.optimized.terms.seat_variance_db2 < 0.8 * r.baseline.terms.seat_variance_db2
+    assert r.optimized.rank_score < r.baseline.rank_score
 
 
 # --- hard limits -------------------------------------------------------------------------------------------------

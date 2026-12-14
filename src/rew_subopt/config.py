@@ -79,6 +79,8 @@ class OptimizeConfig:
     weight_target: float = 0.5
     boost_penalty_per_db: float = 0.2
     q_penalty_above: float = 10.0
+    efficiency_penalty_per_db: float = 5.0  # per dB of output lost to cancellation beyond the allowance
+    efficiency_allowance_db: float = 1.0  # efficiency may fall this far below the baseline's before it costs
     # Differential evolution budget (scipy's popsize and maxiter); tests shrink these to stay fast.
     solver_popsize: int = 15
     solver_maxiter: int = 200
@@ -310,6 +312,8 @@ def _optimize(raw: dict[str, Any], p: _Problems) -> OptimizeConfig:
             "weight_target",
             "boost_penalty_per_db",
             "q_penalty_above",
+            "efficiency_penalty_per_db",
+            "efficiency_allowance_db",
             "verify_median_db",
             "verify_max_db",
         )
@@ -330,6 +334,8 @@ def _optimize(raw: dict[str, Any], p: _Problems) -> OptimizeConfig:
     for key in ("harman_gain_db", "max_cut_db", "max_boost_db", "weight_seat_variance", "weight_target"):
         _non_negative("optimize", key, n[key], p)
     _non_negative("optimize", "boost_penalty_per_db", n["boost_penalty_per_db"], p)
+    for key in ("efficiency_penalty_per_db", "efficiency_allowance_db"):
+        _non_negative("optimize", key, n[key], p)
     for key in ("per_sub_peq_bands", "shared_peq_bands"):
         _non_negative("optimize", key, i[key], p)
     for key in ("grid_points_per_octave", "solver_popsize", "solver_maxiter"):
@@ -453,6 +459,8 @@ weight_seat_variance = 1.0
 weight_target = 0.5
 boost_penalty_per_db = 0.2
 q_penalty_above = 10
+efficiency_penalty_per_db = 5.0 # per dB of output lost to cancellation between subs, beyond the allowance
+efficiency_allowance_db = 1.0   # dB below the baseline's efficiency that costs nothing
 # Solver budget (differential evolution population size and iterations).
 solver_popsize = 15
 solver_maxiter = 200

@@ -39,6 +39,7 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/report.py`: `RoundData`, the text summary with per-seat deviation from the house curve and the hand-off note, and the matplotlib plots (Agg backend, imported lazily)
 - `src/rew_subopt/commands/optimize.py`: `optimize [--round N]`, prints the summary, file paths, and REW warnings
 - `src/rew_subopt/commands/rank.py`: `rank`, prints the ranking table
+- `src/rew_subopt/optimize.py`: the two-stage optimizer (`optimize`, `evaluate`, `seat_weights`, `boost_into_null`): seeded differential evolution plus a polish, hard limits enforced in the parameter space, quantized results scored with `filters`; reports and penalises output lost to cancellation between subs (efficiency against the coherent sum); pure, no I/O
 
 ## Verification gate
 

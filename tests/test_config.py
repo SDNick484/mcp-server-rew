@@ -35,6 +35,7 @@ def test_defaults_for_values_the_spec_names_elsewhere() -> None:
     assert s.highpass_hz > 0 and s.highpass_hz_by_sub == {}
     assert (o.weight_seat_variance, o.weight_target, o.boost_penalty_per_db, o.q_penalty_above) == (1.0, 0.5, 0.2, 10)
     assert (o.verify_median_db, o.verify_max_db) == (2, 4)
+    assert (o.efficiency_penalty_per_db, o.efficiency_allowance_db) == (5.0, 1.0)
     assert o.seat1_weight > 1 and o.grid_points_per_octave == 48
 
 
@@ -113,6 +114,8 @@ def test_unreadable_path(tmp_path: Path) -> None:
         ({"optimize": {"house_curve": ""}}, "house_curve must be a non-empty string"),
         ({"optimize": {"max_cut_db": -1}}, "max_cut_db must be 0 or more"),
         ({"optimize": {"max_boost_db": -1}}, "max_boost_db must be 0 or more"),
+        ({"optimize": {"efficiency_penalty_per_db": -1}}, "efficiency_penalty_per_db must be 0 or more"),
+        ({"optimize": {"efficiency_allowance_db": -0.5}}, "efficiency_allowance_db must be 0 or more"),
         ({"optimize": {"harman_corner_hz": 0}}, "harman_corner_hz must be greater than 0"),
         ({"optimize": {"seat1_weight": 0}}, "seat1_weight must be greater than 0"),
         ({"optimize": {"per_sub_peq_bands": -1}}, "per_sub_peq_bands must be 0 or more"),
