@@ -164,7 +164,9 @@ max_delay_ms = 20               # optimizer search range, capped by device
 [optimize]
 band_hz = [20, 120]
 shared_eq = "light"             # light | target | off
-target = "flat"                 # used when shared_eq = "target"
+house_curve = "harman"          # harman | flat | path to REW house curve file
+harman_gain_db = 5
+harman_corner_hz = 105
 max_cut_db = 12
 max_boost_db = 3
 per_sub_peq_bands = 3
@@ -324,6 +326,29 @@ Filter math uses RBJ biquads at the miniDSP's sample rate (96 kHz for the
 2x4 HD), so predicted and real responses match. Parameters are quantized to
 what the device accepts before final scoring.
 
+### House curve (Harman) and where it lives
+
+Decided: on the reference system, the Harman house curve is applied in
+Dirac's target, not on the miniDSP. Dirac runs last, so a curve applied
+earlier would be corrected back out. Putting it in Dirac also blends the
+bass shelf through the crossover with the mains. The miniDSP stays in
+`light` mode.
+
+The tool supports house curves in three ways:
+- A built-in `harman` preset: a low shelf with configurable gain (default
+  +5 dB) and corner frequency (default 105 Hz). Alternatively, a REW-format
+  house curve file (lines of frequency and dB, `*` comments).
+- Overlays: optimized predictions are pushed to REW alongside the house
+  curve, and the text report gives the deviation from the curve per seat.
+  That shows how much correction Dirac will have to apply.
+- `rew-subopt export-target`: writes the curve as a text file for Dirac's
+  target curve editor. Dirac's import format must be checked against real
+  Dirac software before this is called done; until then it's marked
+  experimental.
+
+`shared_eq = "target"` stays available for systems with no room correction
+afterwards. In that mode it fits the miniDSP to the same curve.
+
 ### Applying and verifying
 
 `rew-subopt apply` shows a diff of current versus proposed miniDSP settings,
@@ -374,6 +399,7 @@ rew-subopt apply [--round N]
 rew-subopt verify
 rew-subopt rank
 rew-subopt restore <backup>
+rew-subopt export-target [--curve harman] <file>
 ```
 
 ### MCP server (mcp-server-rew)
