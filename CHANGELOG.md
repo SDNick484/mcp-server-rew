@@ -1,0 +1,8 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Project scaffold: installable package `mcp-server-rew` with the `rew-subopt` and `mcp-server-rew` entry points, the verification gate, CI (Python 3.11 to 3.14), Dependabot, and the shared-module sync from mcp-server-shared (`remote` and `deploy` excluded).
+- Core contracts: TOML config loader (`config.py`), log frequency grid and `Response` (`grid.py`), DSP state types and abstract backend (`dsp/base.py`), error types (`errors.py`), and the CLI command registry (`commands/__init__.py`).

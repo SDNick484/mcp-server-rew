@@ -1,0 +1,64 @@
+# CLAUDE.md
+
+## What this is
+
+`mcp-server-rew`: automated multi-sub measurement and optimization. A deterministic engine (`rew_subopt`) with two thin
+front ends: the `rew-subopt` CLI and the `mcp-server-rew` MCP server (`rew_mcp`). The contract for the whole project is
+`docs/superpowers/specs/2026-12-14-mcp-server-rew-design.md`. Sibling of the other `mcp-server-*` repos.
+
+## Layout
+
+One bullet per module; append yours as a new line, never reflow or reorder the others.
+
+- `src/rew_subopt/__init__.py`: the engine package and `__version__`, the single source of the version (`pyproject.toml` and `rew_mcp` read it from here)
+- `src/rew_subopt/cli.py`: the `rew-subopt` entry point; subcommands come from `commands.COMMANDS`
+- `src/rew_subopt/commands/__init__.py`: `COMMANDS`, one module name per line; each `commands/<name>.py` exposes `register(subparsers)` (which calls `set_defaults(run=run)`) and `run(args) -> int`. Command modules only handle arguments and printing; engine logic lives in engine modules so the MCP server calls the same functions
+- `src/rew_subopt/config.py`: load and validate `~/.config/rew-subopt/config.toml` into frozen dataclasses (`REW_SUBOPT_CONFIG` overrides the path, `XDG_CONFIG_HOME` and `XDG_DATA_HOME` are honoured); every problem is reported at once; `default_config_text()`, `data_dir()`
+- `src/rew_subopt/grid.py`: the log frequency grid (default 1/48 octave) and the complex `Response`
+- `src/rew_subopt/dsp/base.py`: `PeqBand`, `OutputSettings`, `DspState`, `DeviceLimits`, `neutral()`, and the abstract `DspBackend` (no implementation here)
+- `src/rew_subopt/errors.py`: `RewSubOptError` and `ConfigError`, `CaptureRejected`, `DspError`, `RewUnavailable`
+- `src/rew_mcp/__init__.py`: the MCP server package; `__version__` is re-exported from `rew_subopt`
+- `src/rew_mcp/cli.py`: the `mcp-server-rew` entry point (a stub until the server is written)
+- `src/rew_mcp/{logsafe,tasks,ratelimit,registry,lookup,tools,feedback}.py`: synced from mcp-server-shared; never edit (see below)
+- `scripts/sync_shared.py`, `shared.lock`: the sync script and its pin
+
+## Verification gate
+
+CI runs exactly this; run it before every commit:
+
+```sh
+ruff check . && ruff format --check . && mypy && pytest && python scripts/sync_shared.py --check
+```
+
+Tests marked `integration` (live REW) and `hardware` are deselected by default.
+
+## Rules
+
+- The engine (`src/rew_subopt`) never imports `mcp`. A test checks it.
+- `sounddevice` needs the PortAudio shared library at import time, and CI has none. It is imported lazily, only inside
+  `rew_subopt/audio.py` functions, never at module level. A test imports every engine module with it blocked.
+- The language model never does the math and never receives sample arrays. The MCP layer calls the engine and returns
+  summaries and paths to plots.
+- Same data must give the same settings: seeded, no wall-clock or dict-order dependence.
+- Gains never go above 0 dB, and PEQ boosts are capped (`max_boost_db`).
+- Never touch the miniDSP without a saved backup.
+- Raw captures are never overwritten; reprocessing creates new derived files.
+- REW is optional at runtime: if its API is not reachable, everything still works and REW pushes are skipped with a
+  warning. Never delete REW measurements this tool did not create.
+- No household names, IPs, hostnames, or serial numbers in tracked files (this is a public repo). Use placeholders such
+  as "Seat 1" and "Sub A". The mic serial and calibration path live in user config.
+- OpenRC and Gentoo first, no systemd assumptions. Linux only for v1, with nothing that makes a later port hard.
+- Stdio only: no network exposure. That is why the shared `remote` and `deploy` modules are excluded.
+- Do not add or change dependencies in `pyproject.toml` without a reason that is written down in the PR.
+
+## Shared files
+
+The files listed in `shared.lock`'s manifest are byte-for-byte copies from SDNick484/mcp-server-shared:
+`src/rew_mcp/{logsafe,tasks,ratelimit,registry,lookup,tools,feedback}.py`, their tests, and `scripts/sync_shared.py`.
+Never hand-edit them. Change them in mcp-server-shared and run `python scripts/sync_shared.py --update` here. `remote`
+and `deploy` are excluded in `shared.lock` (stdio only, no installer).
+
+## Changes together
+
+Each feature ships with one bullet in `CHANGELOG.md` `[Unreleased]`, one bullet per new module in the layout list above,
+and, for a command, one line in `commands/__init__.py` `COMMANDS` and one row in the README command table.
