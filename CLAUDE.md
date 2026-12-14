@@ -30,6 +30,8 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/filters.py`: RBJ peaking and low-shelf biquad responses at the DSP rate (96 kHz), PEQ cascade, gain, delay and polarity factors, and `quantize` to `DeviceLimits`; all vectorised over the frequency grid
 - `src/rew_subopt/curves.py`: target curves in dB on the grid: `harman` low shelf, `flat`, REW house curve files (log-frequency interpolation, held flat outside), and `target_for(cfg, grid)`
 - `src/rew_subopt/commands/export_target.py`: `export-target`, writes a curve as frequency and dB text for Dirac (experimental)
+- `src/rew_subopt/capture.py`: one capture's signal processing: `build_stimulus` (click, gap, sweep), `analyse` (reference-aligned IR and response, raising `CaptureRejected`), `combine_takes`, `estimate_drift`, `pink_noise`
+- `src/rew_subopt/cal.py`: mic calibration files (`load_cal`, `parse_cal`): magnitude correction on the grid and the SPL scale from the sensitivity line
 
 ## Verification gate
 

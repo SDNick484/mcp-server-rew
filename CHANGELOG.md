@@ -11,3 +11,4 @@
 - REW API client (`rew.py`): loopback-only, no delete method, imports impulse responses and predictions with round groups, `push_or_warn` for the workflows.
 - Audio I/O (`audio.py`): device discovery by name substring and play-and-record across separate output and input devices behind a fakeable `AudioIO`, with underrun and overflow detection, plus `rew-subopt init` (default config, device list, cal file check).
 - RBJ biquad filter math and quantization (`filters.py`), Harman and REW house curves (`curves.py`), and the experimental `rew-subopt export-target` command.
+- Capture pipeline (`capture.py`): click, gap, and log sweep play buffer; reference-aligned deconvolution onto the grid; rejection on a weak or doubled click, clipping, and low SNR; repeat-take consistency with outlier drop; clock drift estimate; pink noise and click peak for level setup. UMIK-1 calibration file parsing, magnitude correction, and SPL scale (`cal.py`).
