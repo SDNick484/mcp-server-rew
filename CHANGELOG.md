@@ -10,3 +10,4 @@
 - Synthetic modal room simulator (`rew_subopt.sim`): analytic room modes, per-mode damping, direct-path delay, per-sub sensitivity and roll-off, `response` and a consistent `impulse`, and shared small and medium presets for optimizer and verify tests.
 - REW API client (`rew.py`): loopback-only, no delete method, imports impulse responses and predictions with round groups, `push_or_warn` for the workflows.
 - Audio I/O (`audio.py`): device discovery by name substring and play-and-record across separate output and input devices behind a fakeable `AudioIO`, with underrun and overflow detection, plus `rew-subopt init` (default config, device list, cal file check).
+- RBJ biquad filter math and quantization (`filters.py`), Harman and REW house curves (`curves.py`), and the experimental `rew-subopt export-target` command.

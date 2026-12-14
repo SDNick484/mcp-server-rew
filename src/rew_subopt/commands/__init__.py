@@ -15,4 +15,5 @@ COMMANDS: list[str] = [
     # One module name per line, e.g. "init",
     "round",
     "init",
+    "export_target",
 ]
