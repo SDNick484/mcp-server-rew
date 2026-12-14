@@ -22,4 +22,6 @@ COMMANDS: list[str] = [
     "check",
     "level",
     "measure",
+    "apply",
+    "verify",
 ]
