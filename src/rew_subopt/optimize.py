@@ -16,7 +16,16 @@ Objective terms, all computed on dB levels within `band_hz` (lower is better):
 - gain above 0 (dB): the sum of sub gains above 0 dB, same weight. Gains are normalised so the louder sub sits at
   0 dB and nothing is ever above it, so this is 0 for every solution this module returns; it is reported so a
   hand-made state is scored the same way;
-- Q excess: the sum over active bands of (Q - `q_penalty_above`) where positive, weighted by `Q_PENALTY_PER_UNIT`.
+- Q excess: the sum over active bands of (Q - `q_penalty_above`) where positive, weighted by `Q_PENALTY_PER_UNIT`;
+- efficiency drop (dB): how far the efficiency falls below the baseline's, where efficiency is the seat-weighted
+  mean over the band of 20 log10 |Y| minus 20 log10 of the coherent sum of the subs' own magnitudes,
+  sum over s of |pol_s 10^(g_s/20) exp(-j 2 pi f tau_s) PEQ_s(f) H[s, p, f]| (the level the subs would reach if they
+  all added in phase). Efficiency is at most 0 dB; the gap is output lost to cancellation between the subs, which
+  sub cuts (headroom) do not show. The reference is every sub at 0 dB, no delay, no PEQ, in whichever polarity
+  case (sub 0 fixed) is most efficient, so a room that already cancels is not blamed on the settings and the
+  reference does not depend on how a sub happens to be wired. The drop costs `efficiency_penalty_per_db` per dB beyond
+  `efficiency_allowance_db`. Without it, delays and polarity that partly cancel the subs flatten the seats and win
+  on seat variance while throwing output away. Shared PEQ scales both sides alike, so it never changes efficiency.
 
 Stage 1 drops the target term when `shared_eq` is "light" or "off" and keeps it for "target"; the ranking score is
 the stage 1 score in the first case and the full score in the second.
@@ -79,6 +88,7 @@ class ScoreTerms:
     boost_db: float
     gain_above_zero_db: float
     q_excess: float
+    efficiency_drop_db: float  # the reference efficiency minus this state's (positive is output lost to cancellation)
     score_without_target: float  # every weighted term except target deviation
     score: float  # every weighted term
 
@@ -105,6 +115,7 @@ class Evaluation:
     max_seat_spread_db: float  # largest level difference between two seats at any frequency in the band
     worst_null_db: float  # deepest dip of any seat below its own trend in the band (0 if none)
     rank_score: float  # stage 1 score (light, off) or full score (target); lower is better
+    efficiency_db: float  # band level of the sum against the subs' coherent sum; 0 is none lost, negative is loss
 
 
 @dataclass(frozen=True, eq=False)
@@ -197,11 +208,30 @@ class _Ctx:
     target: FloatArray
     cfg: OptimizeConfig
     sample_rate: int
+    h_abs: FloatArray  # |H|, (S, P, F)
+    base_efficiency: float  # the reference: every sub at 0 dB, no delay, no PEQ, the better polarity case
 
 
 def _ctx(f: FloatArray, h: ComplexArray, w: FloatArray, target: FloatArray, cfg: OptimizeConfig, sr: int) -> _Ctx:
     z1 = np.exp(-1j * 2.0 * np.pi * f / sr)
-    return _Ctx(f, np.log(f), z1, z1 * z1, h, w, target, cfg, sr)
+    h_abs = np.abs(h)
+    coherent = h_abs.sum(axis=0)
+    flips = itertools.product((1.0, -1.0), repeat=h.shape[0] - 1)
+    base = max(float(_efficiency(np.tensordot(np.array((1.0, *p)), h, axes=1), coherent, w)) for p in flips)
+    return _Ctx(f, np.log(f), z1, z1 * z1, h, w, target, cfg, sr, h_abs, base)
+
+
+def _efficiency(y: ComplexArray, coherent: FloatArray, w: FloatArray) -> FloatArray:
+    """y (..., P, F) against the coherent sum of the subs' magnitudes (..., P, F): the band mean of the seat-weighted
+    mean dB difference, shape (...). At most 0 (up to the dB floor)."""
+    out: FloatArray = _weighted_mean(_db(y) - _db(coherent), w).mean(axis=-1)
+    return out
+
+
+def _efficiency_penalty(ctx: _Ctx, drop: FloatArray | float) -> FloatArray:
+    cfg = ctx.cfg
+    out: FloatArray = cfg.efficiency_penalty_per_db * np.maximum(np.asarray(drop) - cfg.efficiency_allowance_db, 0.0)
+    return out
 
 
 def _peaking(ctx: _Ctx, fc: FloatArray, q: FloatArray, g: FloatArray) -> ComplexArray:
@@ -236,17 +266,25 @@ def _target_rms(mean_db: FloatArray, target: FloatArray) -> FloatArray:
     return out
 
 
-def _terms(ctx: _Ctx, y: ComplexArray, gains: Sequence[float], bands: Sequence[PeqBand]) -> ScoreTerms:
+def _terms(
+    ctx: _Ctx, y: ComplexArray, gains: Sequence[float], bands: Sequence[PeqBand], efficiency: float
+) -> ScoreTerms:
     cfg = ctx.cfg
     levels = _db(y)
+    drop = ctx.base_efficiency - efficiency
     seat_var = float(_seat_variance(levels, ctx.w))
     target_dev = float(_target_rms(_weighted_mean(levels, ctx.w), ctx.target))
     active = _active(bands)
     boost = float(sum(max(b.gain_db, 0.0) for b in active))
     above = float(sum(max(g, 0.0) for g in gains))
     q_ex = float(sum(max(b.q - cfg.q_penalty_above, 0.0) for b in active))
-    rest = cfg.weight_seat_variance * seat_var + cfg.boost_penalty_per_db * (boost + above) + Q_PENALTY_PER_UNIT * q_ex
-    return ScoreTerms(seat_var, target_dev, boost, above, q_ex, rest, rest + cfg.weight_target * target_dev)
+    rest = (
+        cfg.weight_seat_variance * seat_var
+        + cfg.boost_penalty_per_db * (boost + above)
+        + Q_PENALTY_PER_UNIT * q_ex
+        + float(_efficiency_penalty(ctx, drop))
+    )
+    return ScoreTerms(seat_var, target_dev, boost, above, q_ex, drop, rest, rest + cfg.weight_target * target_dev)
 
 
 # --- scoring a state ---------------------------------------------------------------------------------------------
@@ -314,12 +352,17 @@ def _evaluation(state: DspState, ctx: _Ctx, h_full: ComplexArray, grid: FloatArr
     sr = ctx.sample_rate
     y_full = _predict(state, labels, h_full, grid, sr)
     y1 = _predict(dataclasses.replace(state, input_peq=()), labels, ctx.h, ctx.f, sr)
+    coherent = sum(
+        np.abs(filters.output_response(state.outputs[label], ctx.f, sr))[None, :] * ctx.h_abs[s]
+        for s, label in enumerate(labels)
+    )
+    efficiency = float(_efficiency(y1, np.asarray(coherent, dtype=np.float64), ctx.w))  # shared PEQ cancels out
     shared = filters.cascade_response(state.input_peq, ctx.f, sr)
     y = y1 * shared[None, :]
     gains = [state.outputs[label].gain_db for label in labels]
     sub_bands = [b for label in labels for b in state.outputs[label].peq]
-    terms = _terms(ctx, y, gains, [*sub_bands, *state.input_peq])
-    stage1_terms = _terms(ctx, y1, gains, sub_bands)
+    terms = _terms(ctx, y, gains, [*sub_bands, *state.input_peq], efficiency)
+    stage1_terms = _terms(ctx, y1, gains, sub_bands, efficiency)
 
     shared_db = _db(shared)
     headroom = []
@@ -333,7 +376,7 @@ def _evaluation(state: DspState, ctx: _Ctx, h_full: ComplexArray, grid: FloatArr
     spread = float((levels.max(axis=0) - levels.min(axis=0)).max())
     worst_null = max(float((-_excess(levels, ctx.f)).max()), 0.0)
     rank = terms.score if ctx.cfg.shared_eq == "target" else stage1_terms.score_without_target
-    return Evaluation(state, y_full, terms, stage1_terms, tuple(headroom), spread, worst_null, rank)
+    return Evaluation(state, y_full, terms, stage1_terms, tuple(headroom), spread, worst_null, rank, efficiency)
 
 
 def boost_into_null(
@@ -581,12 +624,16 @@ def _stage1_objective(
         chain = dec.base
         if st.n_bands:
             chain = chain * _peaking(ctx, dec.fc, dec.q, dec.g).prod(axis=1)
-        levels = _db(np.einsum("snf,spf->npf", chain, ctx.h))
+        y = np.einsum("snf,spf->npf", chain, ctx.h)
+        levels = _db(y)
+        coherent = np.einsum("snf,spf->npf", np.abs(chain), ctx.h_abs)
+        drop = ctx.base_efficiency - _efficiency(y, coherent, ctx.w)
         boost = np.maximum(dec.g, 0.0).sum(axis=(0, 1)) + np.maximum(dec.gains, 0.0).sum(axis=0)
         score = (
             cfg.weight_seat_variance * _seat_variance(levels, ctx.w)
             + cfg.boost_penalty_per_db * boost
             + Q_PENALTY_PER_UNIT * _q_excess(dec.q, dec.g, cfg.q_penalty_above)
+            + _efficiency_penalty(ctx, drop)
         )
         if include_target:
             score = score + cfg.weight_target * _target_rms(_weighted_mean(levels, ctx.w), ctx.target)
