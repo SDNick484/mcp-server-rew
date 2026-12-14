@@ -20,6 +20,9 @@ a session and explain results. The design is in
 | `rew-subopt optimize [--round N]` | Optimize a measured round (the latest by default): writes `result.json`, plots, and a text summary with the per-seat deviation from the house curve and the Dirac hand-off note, and pushes predictions to REW when it is running. |
 | `rew-subopt rank` | Rank the optimized rounds by score, with the baseline score, max seat spread, worst null, and headroom; refuses rounds whose seats or AVR volume differ. |
 | `rew-subopt restore <backup> [--yes] [--record-only]` | Put a saved miniDSP state back after showing the diff and asking; `--record-only` records a backup (or `neutral`) as what the device holds, writing nothing |
+| `rew-subopt check [--drift-seconds S]` | Checks the audio devices, the mic calibration file, the REW API (a warning only), the miniDSP, and clock drift between playback and capture. |
+| `rew-subopt level [--volume V] [--seconds S]` | Plays pink noise on the LFE channel and the timing click and reports each against a green range (it never changes a level), then records the AVR volume in the session. |
+| `rew-subopt measure [--seats N] [--round N]` | Captures each sub alone at each seat, prompting for the mic moves; the miniDSP is set to neutral during captures and always restored, even after an error or Ctrl-C. |
 
 ## Development
 
