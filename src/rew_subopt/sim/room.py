@@ -194,7 +194,7 @@ class Room:
             raise ValueError("length must be at least 2 and sample_rate positive")
         self._check_inside(sub.position)
         self._check_inside(seat)
-        f = np.fft.rfftfreq(length, 1.0 / sample_rate)
+        f = np.fft.rfftfreq(length, 1.0 / sample_rate).astype(np.float64)
         h = self._transfer(sub, seat, f)
         h[0] = h[0].real
         if length % 2 == 0:
