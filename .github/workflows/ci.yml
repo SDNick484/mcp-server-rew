@@ -39,3 +39,27 @@ jobs:
       - run: pytest
       # The files shared with the sibling servers must match mcp-server-shared at the commit shared.lock pins.
       - run: python scripts/sync_shared.py --check
+
+  # The built wheel, installed in a clean venv, answers an MCP client over stdio (scripts/smoke_stdio.py). The test job
+  # runs from a source checkout, so this is where a packaging slip would show. No hardware is needed: with empty config
+  # and data directories the status tool still answers, with a hint.
+  wheel-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install build && python -m build --wheel
+      - name: Install the wheel in a clean venv
+        run: |
+          python -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/python" -m pip install dist/*.whl
+      - name: First exchange over stdio, nothing configured
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/empty-config
+          XDG_DATA_HOME: ${{ runner.temp }}/empty-data
+        run: |
+          version=$(python -c 'import re, pathlib; print(re.search(r"__version__ = \"(.+)\"", pathlib.Path("src/rew_subopt/__init__.py").read_text())[1])')
+          python scripts/smoke_stdio.py --expect-version "$version" --call status --expect-key hint -- "$RUNNER_TEMP/v/bin/mcp-server-rew"

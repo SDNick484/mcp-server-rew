@@ -76,6 +76,16 @@ def test_versions_come_from_one_place() -> None:
     assert rew_mcp.__version__ == rew_subopt.__version__
 
 
-def test_mcp_stub(capsys: pytest.CaptureFixture[str]) -> None:
-    assert mcp_main([]) == 0
-    assert "not implemented yet" in capsys.readouterr().out
+def test_mcp_entry_point_prints_its_version(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as e:
+        mcp_main(["--version"])
+    assert e.value.code == 0 and rew_mcp.__version__ in capsys.readouterr().out
+
+
+def test_mcp_entry_point_serves_over_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
+    from rew_mcp import server
+
+    ran: list[str] = []
+    monkeypatch.setattr(server.mcp, "run", lambda *a, **k: ran.append("stdio") if not (a or k) else ran.append("other"))
+    assert mcp_main([]) == 0 and mcp_main(["serve"]) == 0
+    assert ran == ["stdio", "stdio"]  # no transport argument: stdio, never HTTP
