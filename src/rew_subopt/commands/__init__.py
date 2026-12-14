@@ -19,4 +19,7 @@ COMMANDS: list[str] = [
     "optimize",
     "rank",
     "restore",
+    "check",
+    "level",
+    "measure",
 ]

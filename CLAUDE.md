@@ -42,6 +42,13 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/optimize.py`: the two-stage optimizer (`optimize`, `evaluate`, `seat_weights`, `boost_into_null`): seeded differential evolution plus a polish, hard limits enforced in the parameter space, quantized results scored with `filters`; reports and penalises output lost to cancellation between subs (efficiency against the coherent sum); pure, no I/O
 - `src/rew_subopt/dsp/minidsp.py`: `MinidspBackend` (miniDSP 2x4 HD over the minidsp-rs `minidsp` CLI, run by argv with a timeout), its ledger of owned settings, `backup`, `restore`, `record_current_state`, `muted_except`, `neutral_for_measurement`, `describe_diff`; the only write path backs up first and refuses non-owned commands
 - `src/rew_subopt/commands/restore.py`: `rew-subopt restore <backup>`: show the diff, confirm (`--yes` skips), restore; `--record-only` records a backup or `neutral` as the device's state without writing
+- `src/rew_subopt/workflow/__init__.py`: what the workflows share: device lookup, one play-and-record, `open_dsp`, and the neutral and mute guards dispatched on the `DspBackend`
+- `src/rew_subopt/workflow/check.py`: `run_check`: devices, cal file, REW (warning only), miniDSP limits and state, drift test; a `CheckReport` of ok, warn, and fail items
+- `src/rew_subopt/workflow/level.py`: `measure_levels` (pink noise SPL and click peak against green ranges; never changes a level) and `record_volume`
+- `src/rew_subopt/workflow/measure.py`: `measure_seat` (neutral miniDSP, each sub alone, repeat takes, raw and derived files, REW push) and `measure_round` (seat loop with a `prompt` callback); summaries only, never arrays
+- `src/rew_subopt/commands/check.py`: `rew-subopt check [--drift-seconds S]` over `workflow.check`
+- `src/rew_subopt/commands/level.py`: `rew-subopt level [--volume V]` over `workflow.level`; asks for the AVR volume when the levels are in range
+- `src/rew_subopt/commands/measure.py`: `rew-subopt measure [--seats N] [--round N]` over `workflow.measure`, with `input()` as the mic-move prompt
 
 ## Verification gate
 

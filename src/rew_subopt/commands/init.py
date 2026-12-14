@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from rew_subopt import audio, config
+from rew_subopt.cal import load_cal
 from rew_subopt.errors import ConfigError
 
 
@@ -66,8 +67,16 @@ def run(args: argparse.Namespace, io: audio.AudioIO | None = None) -> int:
 
     cal = Path(cfg.mic.cal_file).expanduser()
     if cal.is_file():
-        # TODO(#4): parse the cal file with rew_subopt.cal once it lands, and report its point count and range.
-        print(f"Mic calibration file found at {cal}.")
+        try:
+            parsed = load_cal(cal)
+        except ConfigError as e:
+            print(f"Warning: the mic calibration file at {cal} is not usable: {e}")
+            return 0
+        sens = "no sensitivity line" if parsed.sensitivity_db is None else f"sensitivity {parsed.sensitivity_db:g} dB"
+        print(
+            f"Mic calibration file found at {cal}: {parsed.frequencies.size} points, "
+            f"{parsed.frequencies[0]:g} to {parsed.frequencies[-1]:g} Hz, {sens}."
+        )
     else:
         print(f"Warning: no mic calibration file at {cal}. Set [mic] cal_file in {path} to the file for your mic.")
     return 0

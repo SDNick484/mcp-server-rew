@@ -85,8 +85,13 @@ def test_reports_the_cal_file_state(cfg_path: Path, tmp_path: Path, capsys: pyte
     run_init()
     assert "no mic calibration file" in capsys.readouterr().out
     cal.write_text("20 0.0\n")
+    assert run_init() == 0
+    assert f"the mic calibration file at {cal} is not usable" in capsys.readouterr().out
+    cal.write_text('"Sens Factor =-1.25dB"\n20 0.0\n200 1.0\n')
     run_init()
-    assert f"Mic calibration file found at {cal}" in capsys.readouterr().out
+    assert f"Mic calibration file found at {cal}: 2 points, 20 to 200 Hz, sensitivity -1.25 dB" in (
+        capsys.readouterr().out
+    )
 
 
 def test_reports_device_matches_and_warns_on_ambiguity(cfg_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
