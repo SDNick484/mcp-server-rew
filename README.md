@@ -15,6 +15,7 @@ a session and explain results. The design is in
 | Command | What it does |
 | --- | --- |
 | `rew-subopt round new "<label>" [--notes ...]`, `round list` | Start a placement round (one sub layout) or list the rounds in the current session. |
+| `rew-subopt init` | Writes a default config if none exists, lists audio devices, and checks the mic calibration file path. |
 | `rew-subopt export-target [--curve harman\|flat\|<file>] <file>` | **Experimental.** Writes the target curve as frequency and dB text for Dirac's target curve editor; the import format is unchecked against real Dirac software. |
 
 ## Development
@@ -30,4 +31,3 @@ See [CLAUDE.md](CLAUDE.md) for the layout and rules, and [CONTRIBUTING.md](CONTR
 ## License
 
 MIT, see [LICENSE](LICENSE).
-| `init` | Writes a default config if none exists, lists audio devices, and checks the mic calibration file path. |
