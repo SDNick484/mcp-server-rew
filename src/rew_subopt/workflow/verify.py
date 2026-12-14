@@ -246,6 +246,105 @@ def default_round(session: Session) -> int:
     raise SessionError("No round has been optimized yet; run optimize and apply first.")
 
 
+@dataclass(frozen=True)
+class _Prediction:
+    """What a verify compares against: the round, its seats, and the prediction for the settings the DSP holds."""
+
+    label: str
+    seat_labels: tuple[str, ...]
+    grid: npt.NDArray[np.float64]
+    predicted: npt.NDArray[np.complex128]
+
+
+def _prepare(session: Session, round_number: int, dsp: DspBackend) -> _Prediction:
+    """The refusals and the prediction, before anything plays: the round must be optimized and the DSP must hold its
+    settings (VerifyRefused otherwise). The prediction is made from the round's measured responses and the settings
+    on the device, on the optimizer's grid."""
+    rnd = session.get_round(round_number)
+    result = read_result(session, round_number)
+    if result is None:
+        raise VerifyRefused(f"Round {round_number} has not been optimized; run optimize and apply first.")
+    held, note = read_current(dsp)
+    if held is None:
+        raise VerifyRefused(f"The miniDSP's owned settings are unknown, so there is nothing to verify: {note}")
+    expected = prepare(dsp, result_state(result))
+    if held != expected:
+        raise VerifyRefused(
+            f"The miniDSP does not hold round {round_number}'s settings; apply them first (rew-subopt apply "
+            f"--round {round_number})."
+        )
+    snap = config_of(session)
+    o = snap.optimize
+    subs = sub_labels(snap)
+    grid = log_grid(o.band_hz, o.grid_points_per_octave)
+    h = load_round_responses(session, round_number, subs, grid)
+    weights = optimizer.seat_weights(h.shape[1], o)
+    predicted = optimizer.evaluate(held, h, grid, subs, weights, o, target_for(snap, grid)).predicted
+    return _Prediction(rnd.label, tuple(rnd.seats), grid, predicted)
+
+
+def _on_grid(r: capture.CaptureResult | Response, grid: npt.NDArray[np.float64]) -> npt.NDArray[np.complex128]:
+    resp = r.response if isinstance(r, capture.CaptureResult) else r
+    try:
+        out: npt.NDArray[np.complex128] = resp.on_grid(grid).values
+    except ValueError:
+        raise SessionError(
+            f"The capture covers {resp.frequencies[0]:g} to {resp.frequencies[-1]:g} Hz, which does "
+            f"not include the optimizer band {grid[0]:g} to {grid[-1]:g} Hz."
+        ) from None
+    return out
+
+
+def _save_seat(run_dir: Path, seat: int, r: capture.CaptureResult) -> None:
+    np.savez(run_dir / f"seat{seat}.npz", frequencies=r.response.frequencies, response=r.response.values)
+
+
+def _report(
+    session: Session,
+    round_number: int,
+    pred: _Prediction,
+    run_dir: Path,
+    measured: npt.NDArray[np.complex128],
+    rew: RewClient | None,
+    cfg: Config,
+) -> VerifyReport:
+    """The verdicts, plot, REW push, and `verify.json` for a run whose every seat is measured."""
+    grid, seat_labels = pred.grid, pred.seat_labels
+    lim_median, lim_max = cfg.optimize.verify_median_db, cfg.optimize.verify_max_db
+    verdicts = tuple(
+        compare_seat(p + 1, label, grid, measured[p], pred.predicted[p], lim_median, lim_max)
+        for p, label in enumerate(seat_labels)
+    )
+    passed = all(v.passed for v in verdicts)
+    applied = last_applied(session, round_number)
+    backup = str(applied["backup"]) if applied and applied.get("backup") else None
+    plot = report.write_verify_plot(
+        run_dir / PLOT_NAME,
+        f"Round {round_number} verify: measured against predicted ({'pass' if passed else 'FAIL'})",
+        grid,
+        seat_labels,
+        measured,
+        pred.predicted,
+        lim_max,
+    )
+    warnings = _push(rew, round_number, grid, measured)
+    rep = VerifyReport(
+        round=round_number,
+        label=pred.label,
+        passed=passed,
+        seats=verdicts,
+        median_limit_db=lim_median,
+        max_limit_db=lim_max,
+        directory=run_dir,
+        report_path=run_dir / "verify.json",
+        plot=plot,
+        backup=backup,
+        warnings=tuple(warnings),
+    )
+    atomic_write_text(rep.report_path, json.dumps(rep.to_dict(), indent=2, sort_keys=True) + "\n")
+    return rep
+
+
 def verify_round(
     session: Session,
     round_number: int,
@@ -262,79 +361,117 @@ def verify_round(
     Refuses (VerifyRefused) before anything plays when the round is not optimized or the DSP does not hold its
     settings. Raises CaptureRejected, AudioError, or SessionError from the captures; the DSP is never written.
     """
-    rnd = session.get_round(round_number)
-    result = read_result(session, round_number)
-    if result is None:
-        raise VerifyRefused(f"Round {round_number} has not been optimized; run optimize and apply first.")
-    held, note = read_current(dsp)
-    if held is None:
-        raise VerifyRefused(f"The miniDSP's owned settings are unknown, so there is nothing to verify: {note}")
-    expected = prepare(dsp, result_state(result))
-    if held != expected:
-        raise VerifyRefused(
-            f"The miniDSP does not hold round {round_number}'s settings; apply them first (rew-subopt apply "
-            f"--round {round_number})."
-        )
+    pred = _prepare(session, round_number, dsp)
     devices = find_devices(io, cfg)  # before the user is asked to do anything
-
-    # The prediction, from the round's measured responses and the settings on the device, on the optimizer's grid.
-    snap = config_of(session)
-    o = snap.optimize
-    subs = sub_labels(snap)
-    grid = log_grid(o.band_hz, o.grid_points_per_octave)
-    h = load_round_responses(session, round_number, subs, grid)
-    weights = optimizer.seat_weights(h.shape[1], o)
-    predicted = optimizer.evaluate(held, h, grid, subs, weights, o, target_for(snap, grid)).predicted
-
     run_dir = _new_run_dir(session, round_number)
-    measured = np.empty_like(predicted)
-    seat_labels = tuple(rnd.seats)
-    for p, label in enumerate(seat_labels):
+    measured = np.empty_like(pred.predicted)
+    for p, label in enumerate(pred.seat_labels):
         seat = p + 1
         prompt(f"Put the mic at seat {seat} ({label}), keep the room quiet, and press Enter.")
         r = _capture_seat(run_dir, seat, io, devices, cfg, cal)
-        np.savez(run_dir / f"seat{seat}.npz", frequencies=r.response.frequencies, response=r.response.values)
-        try:
-            measured[p] = r.response.on_grid(grid).values
-        except ValueError:
-            raise SessionError(
-                f"The capture covers {r.response.frequencies[0]:g} to {r.response.frequencies[-1]:g} Hz, which does "
-                f"not include the optimizer band {grid[0]:g} to {grid[-1]:g} Hz."
-            ) from None
+        _save_seat(run_dir, seat, r)
+        measured[p] = _on_grid(r, pred.grid)
+    return _report(session, round_number, pred, run_dir, measured, rew, cfg)
 
+
+# --- one seat at a time (the MCP server's verify) --------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SeatVerify:
+    """One seat of a verify run measured by `verify_seat`. `report` is set once the last seat of the run is in."""
+
+    round: int
+    seat: int
+    verdict: SeatVerdict  # this seat alone against the prediction
+    directory: Path
+    measured: tuple[int, ...]  # seats in this run so far
+    remaining: tuple[int, ...]  # seats still to measure, in order
+    report: VerifyReport | None
+
+    @property
+    def next_seat(self) -> int | None:
+        return self.remaining[0] if self.remaining else None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "round": self.round,
+            "seat": self.seat,
+            "verdict": self.verdict.to_dict(),
+            "directory": str(self.directory),
+            "measured": list(self.measured),
+            "remaining": list(self.remaining),
+            "report": self.report.to_dict() if self.report is not None else None,
+        }
+
+
+def _runs(session: Session, round_number: int) -> list[Path]:
+    base = session.round_dir(round_number) / "verify"
+    runs = [d for d in base.iterdir() if d.is_dir() and d.name.isdigit()] if base.is_dir() else []
+    return sorted(runs, key=lambda d: int(d.name))
+
+
+def _seats_in(run_dir: Path) -> list[int]:
+    return sorted(int(p.stem[4:]) for p in run_dir.glob("seat*.npz") if p.stem[4:].isdigit())
+
+
+def _run_for(session: Session, round_number: int, seat: int | None, count: int) -> Path:
+    """The run the next seat goes into: the latest one that has no report yet and still has room (it does not hold
+    `seat`, or, with `seat` None, it lacks a seat), else a new run."""
+    runs = _runs(session, round_number)
+    if runs:
+        last = runs[-1]
+        have = _seats_in(last)
+        room = seat not in have if seat is not None else len(have) < count
+        if not (last / "verify.json").exists() and room:
+            return last
+    return _new_run_dir(session, round_number)
+
+
+def verify_seat(
+    session: Session,
+    round_number: int,
+    seat: int | None,
+    io: audio.AudioIO,
+    dsp: DspBackend,
+    rew: RewClient | None,
+    *,
+    cfg: Config,
+    cal: Calibration | None,
+) -> SeatVerify:
+    """Measure one seat with both subs playing and compare it with the prediction; the report comes with the last seat.
+
+    The same refusals, captures, and files as `verify_round`, but one seat per call so the caller can tell the user to
+    move the mic between calls. `seat` None means the first seat the open run does not have yet (seat 1 starts a run).
+    A run is the latest `verify/<n>/` directory without a `verify.json`; naming a seat that run already holds starts a
+    new run. The DSP is never written.
+    """
+    pred = _prepare(session, round_number, dsp)
+    count = len(pred.seat_labels)
+    run_dir = _run_for(session, round_number, seat, count)
+    have = _seats_in(run_dir)
+    if seat is None:
+        seat = next((k for k in range(1, count + 1) if k not in have), 1)
+    if not 1 <= seat <= count:
+        raise SessionError(f"Seat {seat} is not one of this round's seats (1 to {count}).")
+    devices = find_devices(io, cfg)
+    r = _capture_seat(run_dir, seat, io, devices, cfg, cal)
+    _save_seat(run_dir, seat, r)
+    mine = _on_grid(r, pred.grid)
     lim_median, lim_max = cfg.optimize.verify_median_db, cfg.optimize.verify_max_db
-    verdicts = tuple(
-        compare_seat(p + 1, label, grid, measured[p], predicted[p], lim_median, lim_max)
-        for p, label in enumerate(seat_labels)
+    verdict = compare_seat(
+        seat, pred.seat_labels[seat - 1], pred.grid, mine, pred.predicted[seat - 1], lim_median, lim_max
     )
-    passed = all(v.passed for v in verdicts)
-    applied = last_applied(session, round_number)
-    backup = str(applied["backup"]) if applied and applied.get("backup") else None
-    plot = report.write_verify_plot(
-        run_dir / PLOT_NAME,
-        f"Round {round_number} verify: measured against predicted ({'pass' if passed else 'FAIL'})",
-        grid,
-        seat_labels,
-        measured,
-        predicted,
-        lim_max,
-    )
-    warnings = _push(rew, round_number, grid, measured)
-    rep = VerifyReport(
-        round=round_number,
-        label=rnd.label,
-        passed=passed,
-        seats=verdicts,
-        median_limit_db=lim_median,
-        max_limit_db=lim_max,
-        directory=run_dir,
-        report_path=run_dir / "verify.json",
-        plot=plot,
-        backup=backup,
-        warnings=tuple(warnings),
-    )
-    atomic_write_text(rep.report_path, json.dumps(rep.to_dict(), indent=2, sort_keys=True) + "\n")
-    return rep
+    measured_seats = _seats_in(run_dir)
+    remaining = tuple(k for k in range(1, count + 1) if k not in measured_seats)
+    final: VerifyReport | None = None
+    if not remaining:
+        stored = np.empty_like(pred.predicted)
+        for k in range(1, count + 1):
+            with np.load(run_dir / f"seat{k}.npz") as z:
+                stored[k - 1] = _on_grid(Response(z["frequencies"], z["response"]), pred.grid)
+        final = _report(session, round_number, pred, run_dir, stored, rew, cfg)
+    return SeatVerify(round_number, seat, verdict, run_dir, tuple(measured_seats), remaining, final)
 
 
 def _push(

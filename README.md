@@ -26,6 +26,40 @@ a session and explain results. The design is in
 | `rew-subopt apply [--round N] [--yes]` | Shows what an optimized round changes on the miniDSP and asks; then saves a backup, writes every owned setting, checks the read-back, and logs the write. Refuses a result whose config or device limits have changed since it was optimized. |
 | `rew-subopt verify [--round N]` | Re-measures both subs together at every seat (nothing muted or changed) and compares with the prediction: pass within 2 dB median and 4 dB at every point. On a fail it names the seats and frequencies and prints the restore command; it never restores by itself. |
 
+## MCP server
+
+`mcp-server-rew` is a stdio MCP server over the same workflows, so Claude can run a session while you move the mic. It
+exposes no network port. Add it to a client, for example Claude Desktop or Claude Code:
+
+```json
+{
+  "mcpServers": {
+    "rew": {
+      "command": "/path/to/venv/bin/mcp-server-rew"
+    }
+  }
+}
+```
+
+It reads the same config as the CLI (`~/.config/rew-subopt/config.toml`; run `rew-subopt init` first) and keeps its data
+under `~/.local/share/rew-subopt`. Set `REW_SUBOPT_CONFIG` or `XDG_DATA_HOME` in the entry's `env` to change either.
+
+| Tool | What it does |
+| --- | --- |
+| `status` | Config, audio devices, whether the DSP answers and its state is on record, whether REW answers, and the current session. Call it first. |
+| `start_round(label, notes, seats)` | Start a round (one sub layout). The first round of a session needs the seat list. |
+| `measure_seat(seat, round)` | Capture every sub at one seat. The result says which seat to move the mic to next. |
+| `optimize(round)` | Optimize a measured round: scores against the baseline, settings per sub, efficiency (`efficiency_db`, `efficiency_drop_db`), and plot paths. |
+| `rank_rounds()` | Rank the optimized rounds; refuses rounds that are not comparable, with the reasons. |
+| `propose_apply(round)` | Show what applying a round would change on the DSP, without writing. |
+| `apply(round, confirm)` | Write a round to the DSP. Refused unless `confirm=true`; a backup is saved first and the write is logged. |
+| `verify(seat, round)` | Re-measure one seat per call after an apply; the last seat's result is the pass or fail, with the plot. Never restores by itself. |
+| `restore(backup, confirm)` | Put a saved backup back. Refused unless `confirm=true`; accepts only backups inside the tool's own data directory. |
+
+Results are numbers, short text, and absolute paths to PNG plots, never sample arrays. The one-time step of recording
+what the miniDSP holds (`rew-subopt restore --record-only`) is deliberately not a tool: a tool result tells you to run
+it in a terminal.
+
 ## Development
 
 ```sh

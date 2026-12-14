@@ -18,7 +18,7 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/dsp/base.py`: `PeqBand`, `OutputSettings`, `DspState`, `DeviceLimits`, `neutral()`, and the abstract `DspBackend` (no implementation here)
 - `src/rew_subopt/errors.py`: `RewSubOptError` and `ConfigError`, `CaptureRejected`, `DspError`, `RewUnavailable`
 - `src/rew_mcp/__init__.py`: the MCP server package; `__version__` is re-exported from `rew_subopt`
-- `src/rew_mcp/cli.py`: the `mcp-server-rew` entry point (a stub until the server is written)
+- `src/rew_mcp/cli.py`: the `mcp-server-rew` entry point (`serve`, stdio only; logs to stderr through logsafe)
 - `src/rew_mcp/{logsafe,tasks,ratelimit,registry,lookup,tools,feedback}.py`: synced from mcp-server-shared; never edit (see below)
 - `scripts/sync_shared.py`, `shared.lock`: the sync script and its pin
 - `src/rew_subopt/session.py`: `Session`, `Round`, `Seat` and the on-disk store under `data_dir()` (atomic writes, raw takes never overwritten, seats and AVR volume owned by the session, `comparable()`, `dsp_backup_dir()`)
@@ -50,9 +50,11 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/commands/level.py`: `rew-subopt level [--volume V]` over `workflow.level`; asks for the AVR volume when the levels are in range
 - `src/rew_subopt/commands/measure.py`: `rew-subopt measure [--seats N] [--round N]` over `workflow.measure`, with `input()` as the mic-move prompt
 - `src/rew_subopt/workflow/apply.py`: `propose_apply` (current against proposed owned settings, as text and structured, and every reason to refuse) and `apply` (needs `confirm=True`; refuses a changed config snapshot or device limits; backed-up write, read-back check against the backend's `read_state()`, and the session's `dsp_writes.jsonl` log)
-- `src/rew_subopt/workflow/verify.py`: `verify_round` (both subs together at every seat, no muting and no writes; measured against predicted per seat with the `verify_*` limits; plot, `verify.json`, REW push; on a fail the seats, frequency ranges, and the apply's backup to restore, never restored automatically) and `compare_seat`
+- `src/rew_subopt/workflow/verify.py`: `verify_seat` (one seat per call for the MCP server, continuing the open `verify/<n>/` run; the report comes with the last seat) and `verify_round` (both subs together at every seat, no muting and no writes; measured against predicted per seat with the `verify_*` limits; plot, `verify.json`, REW push; on a fail the seats, frequency ranges, and the apply's backup to restore, never restored automatically) and `compare_seat`
 - `src/rew_subopt/commands/apply.py`: `rew-subopt apply [--round N] [--yes]`: show the diff, confirm, apply
 - `src/rew_subopt/commands/verify.py`: `rew-subopt verify [--round N]` over `workflow.verify`; exit code 1 on a fail
+- `src/rew_mcp/server.py`: the MCP tools (`status`, `start_round`, `measure_seat`, `optimize`, `rank_rounds`, `propose_apply`, `apply`, `verify`, `restore`), each over one engine workflow function; summaries and absolute plot paths only; `apply` and `restore` need `confirm=true`; one hardware operation at a time; hardware reached through four factories the tests replace
+- `scripts/smoke_stdio.py`: launches the installed server over stdio like a client and checks initialize, tools/list, and one tool call (CI runs it against the built wheel)
 
 ## Verification gate
 
