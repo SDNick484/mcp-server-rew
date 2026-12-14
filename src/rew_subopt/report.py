@@ -215,3 +215,39 @@ def write_plots(data: RoundData, directory: Path) -> list[Path]:
     finally:
         plt.close(fig)
     return [responses, scores]
+
+
+def write_verify_plot(
+    path: Path,
+    title: str,
+    grid_hz: FloatArray,
+    seat_labels: tuple[str, ...],
+    measured: npt.ArrayLike,
+    predicted: npt.ArrayLike,
+    max_db: float,
+) -> Path:
+    """Measured against predicted level per seat (complex responses [seat, f] on `grid_hz`), with the points more
+    than `max_db` apart marked. Returns `path`."""
+    plt = _pyplot()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    meas, pred = _levels(measured), _levels(predicted)
+    n = len(seat_labels)
+    fig, axes = plt.subplots(n, 1, sharex=True, figsize=(8.0, 2.6 * n + 0.8), squeeze=False)
+    try:
+        for p, seat in enumerate(seat_labels):
+            ax = axes[p, 0]
+            ax.semilogx(grid_hz, pred[p], color="tab:blue", label="predicted")
+            ax.semilogx(grid_hz, meas[p], color="tab:green", label="measured")
+            off = np.abs(meas[p] - pred[p]) > max_db
+            if off.any():
+                ax.semilogx(grid_hz[off], meas[p][off], "x", color="tab:red", label=f"more than {max_db:g} dB off")
+            ax.set_ylabel(f"{seat}\ndB")
+            ax.grid(True, which="both", alpha=0.3)
+            ax.legend(loc="best", fontsize="small")
+        axes[-1, 0].set_xlabel("Frequency (Hz)")
+        fig.suptitle(title)
+        fig.tight_layout()
+        fig.savefig(path, dpi=110)
+    finally:
+        plt.close(fig)
+    return path

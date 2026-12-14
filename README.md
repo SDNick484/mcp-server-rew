@@ -23,6 +23,8 @@ a session and explain results. The design is in
 | `rew-subopt check [--drift-seconds S]` | Checks the audio devices, the mic calibration file, the REW API (a warning only), the miniDSP, and clock drift between playback and capture. |
 | `rew-subopt level [--volume V] [--seconds S]` | Plays pink noise on the LFE channel and the timing click and reports each against a green range (it never changes a level), then records the AVR volume in the session. |
 | `rew-subopt measure [--seats N] [--round N]` | Captures each sub alone at each seat, prompting for the mic moves; the miniDSP is set to neutral during captures and always restored, even after an error or Ctrl-C. |
+| `rew-subopt apply [--round N] [--yes]` | Shows what an optimized round changes on the miniDSP and asks; then saves a backup, writes every owned setting, checks the read-back, and logs the write. Refuses a result whose config or device limits have changed since it was optimized. |
+| `rew-subopt verify [--round N]` | Re-measures both subs together at every seat (nothing muted or changed) and compares with the prediction: pass within 2 dB median and 4 dB at every point. On a fail it names the seats and frequencies and prints the restore command; it never restores by itself. |
 
 ## Development
 
