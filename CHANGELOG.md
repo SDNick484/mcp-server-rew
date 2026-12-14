@@ -8,3 +8,4 @@
 - Core contracts: TOML config loader (`config.py`), log frequency grid and `Response` (`grid.py`), DSP state types and abstract backend (`dsp/base.py`), error types (`errors.py`), and the CLI command registry (`commands/__init__.py`).
 - Session store (`session.py`): sessions, rounds, and seats on disk with atomic writes, raw captures never overwritten, a `dsp_backup_dir()` for the miniDSP backups, and `rew-subopt round new` and `round list`.
 - Synthetic modal room simulator (`rew_subopt.sim`): analytic room modes, per-mode damping, direct-path delay, per-sub sensitivity and roll-off, `response` and a consistent `impulse`, and shared small and medium presets for optimizer and verify tests.
+- REW API client (`rew.py`): loopback-only, no delete method, imports impulse responses and predictions with round groups, `push_or_warn` for the workflows.
