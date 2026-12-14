@@ -13,6 +13,7 @@
 - RBJ biquad filter math and quantization (`filters.py`), Harman and REW house curves (`curves.py`), and the experimental `rew-subopt export-target` command.
 - Capture pipeline (`capture.py`): click, gap, and log sweep play buffer; reference-aligned deconvolution onto the grid; rejection on a weak or doubled click, clipping, and low SNR; repeat-take consistency with outlier drop; clock drift estimate; pink noise and click peak for level setup. UMIK-1 calibration file parsing, magnitude correction, and SPL scale (`cal.py`).
 - Optimizer (`optimize.py`): seeded two-stage solver for per-sub gain, delay, polarity, and PEQ, then shared PEQ (`light`, `target`, or `off`), with hard limits in the parameter space, no boosts into nulls, quantized final scoring, a baseline for comparison, headroom, seat spread, and null depth; `[optimize] solver_popsize` and `solver_maxiter` size the search.
+- `HARDWARE_VALIDATION.md`: a numbered checklist for the first real run (devices, LFE order, drift, levels, miniDSP read-back and first-use record, isolation and restore, measure, apply and verify, REW, Dirac, the MCP server), with each unverified claim from the earlier PRs mapped to the step that checks it; and a README with install notes (Gentoo first), a worked session, where config and data live, safety notes, and the Dirac hand-off.
 
 ### Fixed
 
