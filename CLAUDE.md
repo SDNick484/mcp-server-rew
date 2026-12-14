@@ -40,6 +40,8 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/commands/optimize.py`: `optimize [--round N]`, prints the summary, file paths, and REW warnings
 - `src/rew_subopt/commands/rank.py`: `rank`, prints the ranking table
 - `src/rew_subopt/optimize.py`: the two-stage optimizer (`optimize`, `evaluate`, `seat_weights`, `boost_into_null`): seeded differential evolution plus a polish, hard limits enforced in the parameter space, quantized results scored with `filters`; reports and penalises output lost to cancellation between subs (efficiency against the coherent sum); pure, no I/O
+- `src/rew_subopt/dsp/minidsp.py`: `MinidspBackend` (miniDSP 2x4 HD over the minidsp-rs `minidsp` CLI, run by argv with a timeout), its ledger of owned settings, `backup`, `restore`, `record_current_state`, `muted_except`, `neutral_for_measurement`, `describe_diff`; the only write path backs up first and refuses non-owned commands
+- `src/rew_subopt/commands/restore.py`: `rew-subopt restore <backup>`: show the diff, confirm (`--yes` skips), restore; `--record-only` records a backup or `neutral` as the device's state without writing
 
 ## Verification gate
 

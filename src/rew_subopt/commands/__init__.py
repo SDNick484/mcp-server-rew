@@ -18,4 +18,5 @@ COMMANDS: list[str] = [
     "export_target",
     "optimize",
     "rank",
+    "restore",
 ]

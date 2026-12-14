@@ -58,6 +58,8 @@ class DspConfig:
     backend: str = "minidsp"
     outputs: dict[str, int] = field(default_factory=lambda: {"A": 1, "B": 2})  # device output per sub label
     max_delay_ms: float = 20.0  # optimizer search range, capped by the device
+    minidsp_binary: str = "minidsp"  # the minidsp-rs CLI: a name on PATH or a path
+    input: int = 1  # device input carrying the sub signal; its PEQ holds the shared EQ
 
 
 @dataclass(frozen=True)
@@ -282,7 +284,12 @@ def _dsp(raw: dict[str, Any], p: _Problems) -> DspConfig:
                 p.add("[dsp] outputs numbers start at 1.")
             if len(set(outputs.values())) != len(outputs):
                 p.add("[dsp] outputs must give each sub its own output number.")
-    return DspConfig(backend=backend, outputs=outputs, max_delay_ms=max_delay)
+    minidsp_binary = _str(raw, "dsp", "minidsp_binary", d.minidsp_binary, p)
+    dsp_input = _int(raw, "dsp", "input", d.input, p)
+    _positive("dsp", "input", dsp_input, p)
+    return DspConfig(
+        backend=backend, outputs=outputs, max_delay_ms=max_delay, minidsp_binary=minidsp_binary, input=dsp_input
+    )
 
 
 def _optimize(raw: dict[str, Any], p: _Problems) -> OptimizeConfig:
@@ -440,6 +447,8 @@ highpass_hz = 12
 backend = "minidsp"
 outputs = { A = 1, B = 2 }      # device output per sub
 max_delay_ms = 20               # optimizer search range, capped by the device
+minidsp_binary = "minidsp"      # the minidsp-rs CLI: a name on PATH or a full path
+input = 1                       # device input carrying the sub signal; its PEQ holds the shared EQ
 
 [optimize]
 band_hz = [20, 120]
