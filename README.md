@@ -17,6 +17,8 @@ a session and explain results. The design is in
 | `rew-subopt round new "<label>" [--notes ...]`, `round list` | Start a placement round (one sub layout) or list the rounds in the current session. |
 | `rew-subopt init` | Writes a default config if none exists, lists audio devices, and checks the mic calibration file path. |
 | `rew-subopt export-target [--curve harman\|flat\|<file>] <file>` | **Experimental.** Writes the target curve as frequency and dB text for Dirac's target curve editor; the import format is unchecked against real Dirac software. |
+| `rew-subopt optimize [--round N]` | Optimize a measured round (the latest by default): writes `result.json`, plots, and a text summary with the per-seat deviation from the house curve and the Dirac hand-off note, and pushes predictions to REW when it is running. |
+| `rew-subopt rank` | Rank the optimized rounds by score, with the baseline score, max seat spread, worst null, and headroom; refuses rounds whose seats or AVR volume differ. |
 
 ## Development
 

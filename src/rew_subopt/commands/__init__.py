@@ -16,4 +16,6 @@ COMMANDS: list[str] = [
     "round",
     "init",
     "export_target",
+    "optimize",
+    "rank",
 ]
