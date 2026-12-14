@@ -51,8 +51,10 @@ settings.
 - Moving subs or the mic. The tool prompts; the human moves.
 - Controlling the AVR. The user sets the input, listening mode, and master
   volume by hand (or via their remote hub activity). No eISCP in v1.
-- AVR room correction (AccuEQ or Dirac). That runs after this tool, on the
-  already-aligned pair, and stays manual.
+- AVR room correction. Dirac Live runs after this tool on the reference
+  system, on the already-aligned pair, and stays manual. The tool's final
+  output includes a short hand-off note: the AVR volume used, and a
+  reminder to rerun Dirac whenever miniDSP settings change.
 - Main speaker EQ and sub-to-mains crossover integration. v1 tunes the subs
   as a pair below the crossover. Sub-to-mains timing is a likely v2.
 - REW Pro sweep triggering. Designed for (pluggable backend), not built.
@@ -161,7 +163,8 @@ max_delay_ms = 20               # optimizer search range, capped by device
 
 [optimize]
 band_hz = [20, 120]
-target = "flat"                 # or a house curve file
+shared_eq = "light"             # light | target | off
+target = "flat"                 # used when shared_eq = "target"
 max_cut_db = 12
 max_boost_db = 3
 per_sub_peq_bands = 3
@@ -292,11 +295,26 @@ Solving, in two stages, fully seeded:
 1. Alignment stage: gains, delays, polarity, and per-sub PEQ. Polarity is
    enumerated (two cases); the rest uses scipy differential evolution with a
    fixed seed, then a local polish.
-2. Shared EQ stage: with stage 1 fixed, fit shared PEQ bands to the
-   seat-weighted mean response, cut-biased, same seeded method.
+2. Shared EQ stage: with stage 1 fixed, shared PEQ on the miniDSP input,
+   same seeded method. Controlled by `optimize.shared_eq`:
+   - `light` (default): cuts only, on peaks in the seat-weighted mean
+     response that stand more than 3 dB above a smoothed trend, up to 3
+     bands, with no attempt to reach a target. This is for systems where
+     Dirac Live (or another AVR room correction) runs afterwards: it trims
+     peaks that would eat Dirac's headroom and leaves the tonal balance to
+     Dirac, so the two EQs don't fight.
+   - `target`: fit to the configured target or house curve with up to
+     `shared_peq_bands` bands, cut-biased. For systems with no room
+     correction after this tool.
+   - `off`.
 
 Stage 1 minimizes seat variance, because only per-sub differences can make
-seats more alike; shared EQ cannot. Stage 2 fixes the overall tonal balance.
+seats more alike; shared EQ cannot, and neither can Dirac, which sees the
+pair as one sub. That makes stage 1 the part only this tool can do. With
+`shared_eq = "light"` the target-deviation term is dropped from the stage 1
+objective, and placement ranking uses the stage 1 score alone. With
+`target` it is kept and ranking uses the full score. (Decided: Dirac runs
+afterwards on the reference system, so `light` is the default.)
 
 Output: the parameter set, predicted responses per seat, the score broken
 into its terms, and the same for the unoptimized baseline (both subs, no
