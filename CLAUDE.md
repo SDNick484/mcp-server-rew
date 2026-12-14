@@ -25,6 +25,8 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/commands/round.py`: `round new "<label>"` and `round list`
 - `src/rew_subopt/sim/room.py`: deterministic modal room simulator for tests and a future demo mode: `Room`, `Source`, `Scenario`, `response`/`impulse`/`h_matrix`, and the `small`/`medium` presets (`sim/__init__.py` re-exports them)
 - `src/rew_subopt/rew.py`: `RewClient` for the free REW API on loopback (list, impulse-response and frequency-response import, groups; no delete method), name helpers, and `push_or_warn`
+- `src/rew_subopt/audio.py`: device discovery and play-and-record across separate output and input devices; `AudioBackend` (PortAudio seam) and `AudioIO` (for fakes) protocols, `PortAudioIO`; `sounddevice` imported lazily
+- `src/rew_subopt/commands/init.py`: `rew-subopt init`, writes a default config (never overwrites), lists devices, checks the cal file
 
 ## Verification gate
 

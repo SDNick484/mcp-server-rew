@@ -29,3 +29,4 @@ See [CLAUDE.md](CLAUDE.md) for the layout and rules, and [CONTRIBUTING.md](CONTR
 ## License
 
 MIT, see [LICENSE](LICENSE).
+| `init` | Writes a default config if none exists, lists audio devices, and checks the mic calibration file path. |

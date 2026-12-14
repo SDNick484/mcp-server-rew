@@ -14,4 +14,5 @@ COMMANDS is one module name per line. Append yours as a new line; never reflow o
 COMMANDS: list[str] = [
     # One module name per line, e.g. "init",
     "round",
+    "init",
 ]

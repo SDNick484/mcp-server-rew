@@ -9,3 +9,4 @@
 - Session store (`session.py`): sessions, rounds, and seats on disk with atomic writes, raw captures never overwritten, a `dsp_backup_dir()` for the miniDSP backups, and `rew-subopt round new` and `round list`.
 - Synthetic modal room simulator (`rew_subopt.sim`): analytic room modes, per-mode damping, direct-path delay, per-sub sensitivity and roll-off, `response` and a consistent `impulse`, and shared small and medium presets for optimizer and verify tests.
 - REW API client (`rew.py`): loopback-only, no delete method, imports impulse responses and predictions with round groups, `push_or_warn` for the workflows.
+- Audio I/O (`audio.py`): device discovery by name substring and play-and-record across separate output and input devices behind a fakeable `AudioIO`, with underrun and overflow detection, plus `rew-subopt init` (default config, device list, cal file check).
