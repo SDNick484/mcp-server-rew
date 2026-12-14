@@ -32,6 +32,7 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/commands/export_target.py`: `export-target`, writes a curve as frequency and dB text for Dirac (experimental)
 - `src/rew_subopt/capture.py`: one capture's signal processing: `build_stimulus` (click, gap, sweep), `analyse` (reference-aligned IR and response, raising `CaptureRejected`), `combine_takes`, `estimate_drift`, `pink_noise`
 - `src/rew_subopt/cal.py`: mic calibration files (`load_cal`, `parse_cal`): magnitude correction on the grid and the SPL scale from the sensitivity line
+- `src/rew_subopt/optimize.py`: the two-stage optimizer (`optimize`, `evaluate`, `seat_weights`, `boost_into_null`): seeded differential evolution plus a polish, hard limits enforced in the parameter space, quantized results scored with `filters`; pure, no I/O
 
 ## Verification gate
 

@@ -79,6 +79,9 @@ class OptimizeConfig:
     weight_target: float = 0.5
     boost_penalty_per_db: float = 0.2
     q_penalty_above: float = 10.0
+    # Differential evolution budget (scipy's popsize and maxiter); tests shrink these to stay fast.
+    solver_popsize: int = 15
+    solver_maxiter: int = 200
     # Verify passes when the median absolute difference and the worst point stay within these.
     verify_median_db: float = 2.0
     verify_max_db: float = 4.0
@@ -313,7 +316,14 @@ def _optimize(raw: dict[str, Any], p: _Problems) -> OptimizeConfig:
     }
     i: dict[str, Any] = {
         key: _int(raw, "optimize", key, getattr(d, key), p)
-        for key in ("per_sub_peq_bands", "shared_peq_bands", "seed", "grid_points_per_octave")
+        for key in (
+            "per_sub_peq_bands",
+            "shared_peq_bands",
+            "seed",
+            "grid_points_per_octave",
+            "solver_popsize",
+            "solver_maxiter",
+        )
     }
     for key in ("harman_corner_hz", "seat1_weight", "q_penalty_above", "verify_median_db", "verify_max_db"):
         _positive("optimize", key, n[key], p)
@@ -322,7 +332,8 @@ def _optimize(raw: dict[str, Any], p: _Problems) -> OptimizeConfig:
     _non_negative("optimize", "boost_penalty_per_db", n["boost_penalty_per_db"], p)
     for key in ("per_sub_peq_bands", "shared_peq_bands"):
         _non_negative("optimize", key, i[key], p)
-    _positive("optimize", "grid_points_per_octave", i["grid_points_per_octave"], p)
+    for key in ("grid_points_per_octave", "solver_popsize", "solver_maxiter"):
+        _positive("optimize", key, i[key], p)
     return OptimizeConfig(
         band_hz=band,
         shared_eq=shared_eq,
@@ -442,6 +453,9 @@ weight_seat_variance = 1.0
 weight_target = 0.5
 boost_penalty_per_db = 0.2
 q_penalty_above = 10
+# Solver budget (differential evolution population size and iterations).
+solver_popsize = 15
+solver_maxiter = 200
 # Verify passes when the median difference and the worst point stay within these (dB).
 verify_median_db = 2
 verify_max_db = 4
