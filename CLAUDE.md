@@ -27,6 +27,9 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_subopt/rew.py`: `RewClient` for the free REW API on loopback (list, impulse-response and frequency-response import, groups; no delete method), name helpers, and `push_or_warn`
 - `src/rew_subopt/audio.py`: device discovery and play-and-record across separate output and input devices; `AudioBackend` (PortAudio seam) and `AudioIO` (for fakes) protocols, `PortAudioIO`; `sounddevice` imported lazily
 - `src/rew_subopt/commands/init.py`: `rew-subopt init`, writes a default config (never overwrites), lists devices, checks the cal file
+- `src/rew_subopt/filters.py`: RBJ peaking and low-shelf biquad responses at the DSP rate (96 kHz), PEQ cascade, gain, delay and polarity factors, and `quantize` to `DeviceLimits`; all vectorised over the frequency grid
+- `src/rew_subopt/curves.py`: target curves in dB on the grid: `harman` low shelf, `flat`, REW house curve files (log-frequency interpolation, held flat outside), and `target_for(cfg, grid)`
+- `src/rew_subopt/commands/export_target.py`: `export-target`, writes a curve as frequency and dB text for Dirac (experimental)
 
 ## Verification gate
 
