@@ -6,3 +6,4 @@
 
 - Project scaffold: installable package `mcp-server-rew` with the `rew-subopt` and `mcp-server-rew` entry points, the verification gate, CI (Python 3.11 to 3.14), Dependabot, and the shared-module sync from mcp-server-shared (`remote` and `deploy` excluded).
 - Core contracts: TOML config loader (`config.py`), log frequency grid and `Response` (`grid.py`), DSP state types and abstract backend (`dsp/base.py`), error types (`errors.py`), and the CLI command registry (`commands/__init__.py`).
+- Session store (`session.py`): sessions, rounds, and seats on disk with atomic writes, raw captures never overwritten, a `dsp_backup_dir()` for the miniDSP backups, and `rew-subopt round new` and `round list`.

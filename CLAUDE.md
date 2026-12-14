@@ -21,6 +21,8 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `src/rew_mcp/cli.py`: the `mcp-server-rew` entry point (a stub until the server is written)
 - `src/rew_mcp/{logsafe,tasks,ratelimit,registry,lookup,tools,feedback}.py`: synced from mcp-server-shared; never edit (see below)
 - `scripts/sync_shared.py`, `shared.lock`: the sync script and its pin
+- `src/rew_subopt/session.py`: `Session`, `Round`, `Seat` and the on-disk store under `data_dir()` (atomic writes, raw takes never overwritten, seats and AVR volume owned by the session, `comparable()`, `dsp_backup_dir()`)
+- `src/rew_subopt/commands/round.py`: `round new "<label>"` and `round list`
 
 ## Verification gate
 
