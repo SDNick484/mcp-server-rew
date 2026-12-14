@@ -23,6 +23,7 @@ One bullet per module; append yours as a new line, never reflow or reorder the o
 - `scripts/sync_shared.py`, `shared.lock`: the sync script and its pin
 - `src/rew_subopt/session.py`: `Session`, `Round`, `Seat` and the on-disk store under `data_dir()` (atomic writes, raw takes never overwritten, seats and AVR volume owned by the session, `comparable()`, `dsp_backup_dir()`)
 - `src/rew_subopt/commands/round.py`: `round new "<label>"` and `round list`
+- `src/rew_subopt/sim/room.py`: deterministic modal room simulator for tests and a future demo mode: `Room`, `Source`, `Scenario`, `response`/`impulse`/`h_matrix`, and the `small`/`medium` presets (`sim/__init__.py` re-exports them)
 
 ## Verification gate
 
