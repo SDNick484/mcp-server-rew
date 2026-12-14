@@ -37,6 +37,7 @@ from typing import Any
 from rew_subopt.config import Config, data_dir
 from rew_subopt.dsp.base import DeviceLimits, DspBackend, DspState, OutputSettings, PeqBand, neutral
 from rew_subopt.errors import DspError
+from rew_subopt.filters import peaking_coeffs
 
 log = logging.getLogger(__name__)
 
@@ -163,20 +164,13 @@ def _new_backup_file(backup_dir: Path, data: dict[str, Any]) -> Path:
 
 
 def peaking_coefficients(band: PeqBand, sample_rate: int) -> tuple[float, float, float, float, float]:
-    """RBJ peaking biquad in the order and sign convention `minidsp ... peq <n> set` takes: b0, b1, b2, a1, a2,
-    normalized by a0, with a1 and a2 negated (miniDSP's convention, as in REW's miniDSP filter export)."""
-    a = 10.0 ** (band.gain_db / 40.0)
-    w0 = 2.0 * math.pi * band.freq_hz / sample_rate
-    alpha = math.sin(w0) / (2.0 * band.q)
-    cos_w0 = math.cos(w0)
-    a0 = 1.0 + alpha / a
-    return (
-        (1.0 + alpha * a) / a0,
-        (-2.0 * cos_w0) / a0,
-        (1.0 - alpha * a) / a0,
-        (2.0 * cos_w0) / a0,
-        -(1.0 - alpha / a) / a0,
-    )
+    """The band as `minidsp ... peq <n> set` takes it: b0, b1, b2, a1, a2.
+
+    The biquad itself is `filters.peaking_coeffs` (RBJ, normalised so a0 = 1). The step below is local to this
+    backend and UNVERIFIED ON HARDWARE: miniDSP's convention (as in REW's miniDSP filter export) negates a1 and a2,
+    so the device computes y = b0 x + b1 x1 + b2 x2 + a1 y1 + a2 y2."""
+    b, a = peaking_coeffs(band.freq_hz, band.q, band.gain_db, sample_rate)
+    return float(b[0]), float(b[1]), float(b[2]), -float(a[1]), -float(a[2])
 
 
 # --- diffs -----------------------------------------------------------------------------------------------------
