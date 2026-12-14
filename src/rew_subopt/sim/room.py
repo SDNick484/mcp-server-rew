@@ -4,7 +4,7 @@ Model. A rectangular, rigid-walled room of Lx x Ly x Lz metres has modes cos(nx 
 cos(nz pi z / Lz) at f = (c / 2) sqrt((nx / Lx)^2 + (ny / Ly)^2 + (nz / Lz)^2). With a volume-velocity source the
 pressure at a receiver is
 
-    P(w) = j w rho0 * [ e^(-j w r / c) * sum_n psi_n(s) psi_n(p) / (Lambda_n (wn^2 - w^2 + 2 j d_n w))
+    P(w) = j w rho0 * [ e^(-j w r / c) * c^2 sum_n psi_n(s) psi_n(p) / (Lambda_n (wn^2 - w^2 + 2 j d_n w))
                         + e^(-j w r / c) / (4 pi r) ]
 
 where r is the source to receiver distance, d_n = ln(1000) / RT60_n is the modal decay rate, Lambda_n = V / (ex ey ez)
@@ -173,7 +173,9 @@ class Room:
         modal = np.zeros(f.shape, dtype=np.complex128)
         if len(self._modes):
             denom = wn[None, :] ** 2 - w[:, None] ** 2 + 2j * delta[None, :] * w[:, None]
-            modal = ((psi / lam)[None, :] / denom).sum(axis=1)
+            # Modal Green's function (Kuttruff, Room Acoustics, modal expansion): the modal sum carries c^2, so
+            # with Lambda = V / (e_x e_y e_z) it has the strength of the free-field term 1 / (4 pi r).
+            modal = self.speed_of_sound**2 * ((psi / lam)[None, :] / denom).sum(axis=1)
         total = modal
         if self.direct_path:
             total = total + 1.0 / (4.0 * np.pi * r)

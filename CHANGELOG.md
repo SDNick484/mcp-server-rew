@@ -13,3 +13,7 @@
 - RBJ biquad filter math and quantization (`filters.py`), Harman and REW house curves (`curves.py`), and the experimental `rew-subopt export-target` command.
 - Capture pipeline (`capture.py`): click, gap, and log sweep play buffer; reference-aligned deconvolution onto the grid; rejection on a weak or doubled click, clipping, and low SNR; repeat-take consistency with outlier drop; clock drift estimate; pink noise and click peak for level setup. UMIK-1 calibration file parsing, magnitude correction, and SPL scale (`cal.py`).
 - Optimizer (`optimize.py`): seeded two-stage solver for per-sub gain, delay, polarity, and PEQ, then shared PEQ (`light`, `target`, or `off`), with hard limits in the parameter space, no boosts into nulls, quantized final scoring, a baseline for comparison, headroom, seat spread, and null depth; `[optimize] solver_popsize` and `solver_maxiter` size the search.
+
+### Fixed
+
+- Room simulator: the modal sum now carries the missing c^2 factor, so room modes have their physical strength relative to the direct sound (previously about 1e-5 of it); the `small` and `medium` presets now show real modal peaks and seat-to-seat differences.

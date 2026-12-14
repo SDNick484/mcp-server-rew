@@ -120,3 +120,42 @@ def test_rejects_positions_outside_the_room() -> None:
         room.response(Source((5.0, 1.0, 1.0)), (1.0, 1.0, 1.0), log_grid((20.0, 100.0), 12))
     with pytest.raises(ValueError, match="unknown preset"):
         preset("huge")
+
+
+def test_modal_part_dominates_direct_below_schroeder() -> None:
+    # The modal sum carries c^2, so below the Schroeder frequency it outweighs the direct sound at 2 to 3 m.
+    room = Room((4.5, 3.6, 2.5), rt60_s=0.45)
+    modal_only = Room((4.5, 3.6, 2.5), rt60_s=0.45, direct_path=False)
+    sub = Source((0.3, 0.3, 0.2))
+    seat = (2.2, 2.4, 1.1)
+    assert 2.0 <= room.distance(sub.position, seat) <= 3.0
+    schroeder = 2000.0 * math.sqrt(room.rt60_s / room.volume)
+    grid = log_grid((20.0, 120.0), 48)
+    assert grid[-1] < schroeder
+    modal = modal_only.response(sub, seat, grid).values
+    direct = room.response(sub, seat, grid).values - modal
+    ratio = np.abs(modal) / np.abs(direct)
+    assert np.median(ratio) > 2.0
+    assert np.mean(ratio > 1.0) > 0.7
+
+
+def test_axial_mode_peaks_above_free_field() -> None:
+    room = Room((4.5, 3.6, 2.5), rt60_s=0.45)
+    sub = Source((0.3, 0.3, 0.2))
+    seat = (2.2, 2.4, 1.1)
+    axial = next(m for m in room.modes if m.kind == "axial" and m.nx == 2 and m.ny == m.nz == 0)
+    free = Room((4.5, 3.6, 2.5), rt60_s=0.45, max_mode_hz=1.0)  # no modes: direct sound only
+    f = np.array([axial.frequency])
+    with_modes = room.response(sub, seat, f).magnitude_db()[0]
+    free_field = free.response(sub, seat, f).magnitude_db()[0]
+    assert with_modes - free_field >= 6.0
+
+
+def test_presets_give_distinct_seat_responses() -> None:
+    grid = log_grid((20.0, 120.0), 24)
+    for name in ("small", "medium"):
+        sc = preset(name)
+        db = 20.0 * np.log10(np.abs(sc.h_matrix(grid)))
+        spread = db.max(axis=1) - db.min(axis=1)  # across seats, per sub and frequency
+        assert spread.max() > 6.0
+        assert np.median(spread) > 2.0
