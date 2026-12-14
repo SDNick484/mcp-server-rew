@@ -8,7 +8,104 @@ Two front ends share one engine: a CLI (`rew-subopt`) and an MCP server (`mcp-se
 a session and explain results. The design is in
 [docs/superpowers/specs/2026-12-14-mcp-server-rew-design.md](docs/superpowers/specs/2026-12-14-mcp-server-rew-design.md).
 
-**Status: in development.** Nothing here has run on hardware yet. Linux only for v1.
+**Status: in development.** Nothing here has run on hardware yet. Linux only for v1. Before you trust a result on your own
+system, walk the numbered checklist in [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md).
+
+## Install
+
+Python 3.11 or later, Linux only. The examples are for Gentoo first; the Python steps work on any distribution.
+
+### Gentoo
+
+Audio needs PortAudio. `init`, `check`, `level`, and `measure` list the audio devices through it, so install it first:
+
+```sh
+emerge media-libs/portaudio
+```
+
+The miniDSP is driven by the `minidsp` command from [minidsp-rs](https://github.com/mrene/minidsp-rs), which this package
+does not install. Check the Gentoo tree and GURU for an ebuild first. Otherwise build it from the repository with the
+build steps in its README, install its udev rules so your user can open the USB device, and either put `minidsp` on
+`PATH` or set `[dsp] minidsp_binary` in the config to its full path. Reload the rules with
+`udevadm control --reload-rules && udevadm trigger`, then unplug and replug the miniDSP.
+
+### pip and uvx
+
+From a checkout (until a release is published):
+
+```sh
+python -m venv ~/venvs/rew
+~/venvs/rew/bin/pip install .
+~/venvs/rew/bin/rew-subopt --help
+```
+
+With `uvx`, from a checkout: `uvx --from . rew-subopt --help`. Once a release is on PyPI, the same commands take the
+package name: `uvx --from mcp-server-rew rew-subopt init` for the CLI, and `uvx mcp-server-rew` for the MCP server.
+
+Then run `rew-subopt init`. It writes the default config (once; it never overwrites one), lists the audio devices, and
+checks the mic calibration file. Edit the config to match your devices, your miniDSP outputs, and your mic.
+
+## Workflow
+
+A worked session with two sub layouts. The labels are placeholders; use your own. Run `init` and `check` first.
+
+```sh
+rew-subopt check                          # devices, cal file, REW, miniDSP, drift
+rew-subopt restore --record-only neutral  # once: first use, after setting the miniDSP's owned settings to neutral
+rew-subopt round new "Layout 1: Sub A front corner, Sub B rear wall" --notes "Sub A front left corner"
+rew-subopt level --volume "-25 dB"        # adjust the AVR volume until both readings are ok, then pass it here
+rew-subopt measure --seats 3              # moves the mic when asked; the miniDSP is restored at the end
+rew-subopt optimize                       # writes result.json, plots, and the summary
+rew-subopt round new "Layout 2: Sub A rear corner, Sub B front wall"
+rew-subopt measure                        # later rounds reuse the seat list
+rew-subopt optimize
+rew-subopt rank                           # refuses rounds whose seats or AVR volume differ
+rew-subopt apply --round 1                # shows the diff and asks; saves a backup first
+rew-subopt verify --round 1               # re-measures both subs together; pass or fail
+```
+
+`rank` only compares rounds. Choose the round you want with `apply --round N`. Run `verify` after each apply, with
+nothing moved and nothing muted. A pass is a median difference within 2 dB and a worst point within 4 dB at every seat.
+
+## Where things live
+
+- **Config**: `~/.config/rew-subopt/config.toml`, written by `init`. `REW_SUBOPT_CONFIG` names another file, and
+  `XDG_CONFIG_HOME` moves the directory.
+- **Data**: `~/.local/share/rew-subopt/`, or `$XDG_DATA_HOME/rew-subopt`. Each session has a directory under
+  `sessions/<session>/`: `session.json`, the raw takes (never overwritten), derived responses, round results, plots,
+  `dsp_backups/`, and `dsp_writes.jsonl` (every write to the miniDSP).
+- **miniDSP ledger**: `minidsp_state.json` in the data directory. It records the owned settings the tool last wrote,
+  because minidsp-rs cannot read them back. `restore --record-only` rewrites it.
+- **Mic calibration**: the file named by `[mic] cal_file`. It is per serial number, so keep it out of any repository.
+
+Config and session data hold your device names and calibration. Do not commit them.
+
+## Safety
+
+- The miniDSP is written only through a path that saves a backup first. Only the owned settings change: per-sub gain,
+  delay, invert, mute, and PEQ, plus the input PEQ. Routing, crossovers, compressors, input gain, master volume and mute,
+  source, and preset are never written.
+- Measurement sets the owned settings to neutral during captures, mutes the other sub while one plays, and restores
+  them afterwards. Ctrl-C and a failed capture both restore them.
+- A write that fails part way leaves the ledger marked uncertain. Before you measure or apply again, restore the backup
+  taken before that write (in `dsp_backups/`) and check the miniDSP plugin against it.
+- The tool never raises a level. Gains stay at or below 0 dB, and PEQ boosts are capped (`max_boost_db`).
+- `apply` and `restore` ask first. `verify` on a fail names the seats and frequencies and prints the restore command; it
+  never restores on its own.
+- The ledger shows what this tool last sent, not what the device holds. If you change a setting in the miniDSP plugin,
+  the tool does not see it. Record the device state again with `restore --record-only` before the next write.
+- REW is optional. When its API is not reachable, every step still runs and REW pushes are skipped with a warning. The
+  tool only ever talks to REW on loopback, and it never deletes REW measurements.
+
+## Dirac hand-off
+
+The default `shared_eq = "light"` leaves the house curve off the miniDSP. On the reference system the Harman curve (or your
+REW house curve file) goes into Dirac's target instead, because Dirac runs last and would correct a curve applied
+earlier. The miniDSP stays in `light` mode there. The optimizer's summary gives the per-seat deviation from the house curve, which shows how much
+correction Dirac will have to apply, and the Dirac note repeats that hand-off.
+
+`rew-subopt export-target` writes the curve as frequency and dB text for Dirac's target curve editor. **Experimental**:
+Dirac's import format has not been checked against real Dirac software. Step 21 of HARDWARE_VALIDATION.md is that check.
 
 ## Commands
 
