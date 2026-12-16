@@ -94,7 +94,10 @@ _QUERY_SECRET = re.compile(rf"(?i)([?&](?:{_SECRET_NAMES}|key|code)=)[^&#\s\"'<>
 _JSON_SECRET = re.compile(rf"""(?i)(["'](?:{_SECRET_NAMES})["']\s*:\s*["'])[^"']+(["'])""")
 # A header line or "Name: value" pair outside JSON ("CF-Access-Client-Secret: 0123..."). The value
 # runs to the end of the line or the next comma/semicolon, so a header dump redacts one value each.
-_HEADER_SECRET = re.compile(rf"(?im)^(\s*(?:{_SECRET_NAMES})\s*:\s*)[^\s,;][^,;\n]*")
+# The whole match stays on one line: its whitespace is anything but "\n" ([^\S\n]), so from each line
+# start it reads that line only. With \s it ran on across every newline after each line start, which
+# is quadratic in a run of newlines.
+_HEADER_SECRET = re.compile(rf"(?im)^([^\S\n]*+(?:{_SECRET_NAMES})[^\S\n]*+:[^\S\n]*+)[^\s,;][^,;\n]*")
 # Shell/.env style, as a sibling might log its environment at debug: MQTT_PASSWORD=..., CF_ACCESS_AUD stays.
 _ENV_SECRET = re.compile(r"(?m)(\b[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PSK)=)(?!\s|$)[^\s]+")
 # Cloudflare Access's session cookie, in Cookie: and Set-Cookie: lines and in cookie-jar reprs.
@@ -107,8 +110,10 @@ _JWT_START = re.compile(r"\beyJ[A-Za-z0-9_-]*")
 # carry the credential outright. Only after "Authorization:" (or a dict key) for the generic schemes,
 # so the word "basic" in prose is left alone; a bare "Bearer <token>" is still caught anywhere.
 _BEARER = re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]{8,}")
+# The whitespace around the optional quote is possessive (*+): as two plain \s* it could split one
+# run of whitespace between them every possible way, quadratic in the length of the run.
 _AUTHORIZATION = re.compile(
-    r"""(?i)(\b(?:proxy-)?authorization["']?\s*[:=]\s*["']?\s*(?:basic|digest|token|apikey|api-key|negotiate|ntlm|hoba|mutual|dpop|scram-sha-\d+)\s+)[^\s"',;]+"""
+    r"""(?i)(\b(?:proxy-)?authorization["']?\s*[:=]\s*+["']?\s*+(?:basic|digest|token|apikey|api-key|negotiate|ntlm|hoba|mutual|dpop|scram-sha-\d+)\s+)[^\s"',;]+"""
 )
 # A key or certificate runs from a BEGIN line to the next END line (see _redact_pem).
 _PEM_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]+-----")
@@ -135,6 +140,13 @@ def register_custom_pattern(
     redaction off. They run after the built-in rules, in the order registered,
     and see text those already redacted. Registering the same rule twice is a
     no-op, so a module re-imported in tests doesn't apply it twice.
+
+    Where a log line is cut (``MAX_LOG_CHARS``, or a caller's ``...[truncated N
+    chars]``), the partial token in front of the cut is dropped, back to the last
+    whitespace, quote, bracket or ``/ ? & = , ; | \\ *``. A value that contains one of
+    those can still leave the part before it: an exact password ``pa/ss`` cut after
+    ``pa/s`` keeps ``pa/``. So prefer a pattern that matches any length of the
+    value after a fixed prefix, such as ``token=\\S+``: a partial value still matches.
     """
     compiled = re.compile(pattern) if isinstance(pattern, str) else pattern
     rule = (compiled, replacement)
@@ -333,12 +345,22 @@ def redact(text: str) -> str:
 MAX_LOG_CHARS = 8192
 # What a cut leaves behind. remote.py's _clip writes the same marker (the modules can't share code),
 # so a value cut there is recognised below as well.
-_CUT_MARKER = re.compile(r"\.\.\.\[truncated \d+ chars\]")
+_CUT_MARKER = re.compile(r"\.\.\.\[truncated (\d+) chars\]")
 # The rules above mostly match a value of one or more characters, so a value cut part-way is still
 # redacted. These need something after the value that a cut removes: the closing quote of a JSON
 # value, the "@" after a URL password. At a cut they match to the end of what was kept instead.
 _JSON_SECRET_CUT = re.compile(rf"""(?i)(["'](?:{_SECRET_NAMES})["']\s*:\s*["'])[^"']*\Z""")
 _URL_PASSWORD_CUT = re.compile(r"(?<!\w)(\w++://[^/\s:@?#]+):[^@/\s?#]+\Z")
+# A bearer token needs 8 characters for _BEARER, and may hold "/" and "=", where the partial token
+# below ends: at a cut, any length of it goes.
+_BEARER_CUT = re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]+\Z")
+# The characters a cut may end what it keeps on (see _redact_before_cut): whitespace, quotes,
+# brackets, "*", "|", "\", and URL and list punctuation. None of them can occur inside a value a
+# built-in rule hides only whole (an IPv4 or IPv6 address, a MAC, an e-mail address, a JWT), so a
+# cut inside one of those drops all of it. "*" ends the "***" the rules above leave, so a value
+# they already hid is not dropped as well. Matched on the reversed text: the partial token is the
+# reversed text's first run of other characters, found without a search from every position.
+_PARTIAL_TOKEN_REVERSED = re.compile(r"""[^\s"'`/?&=,;|\\*()\[\]{}<>]*""")
 
 
 def _cap(text: str, limit: int = MAX_LOG_CHARS) -> str:
@@ -347,25 +369,36 @@ def _cap(text: str, limit: int = MAX_LOG_CHARS) -> str:
     return f"{text[:limit]}...[truncated {len(text) - limit} chars]"
 
 
-def _redact_before_cut(kept: str) -> str:
-    """Redact the unfinished constructs at the end of ``kept``, text a cut stopped short.
+def _redact_before_cut(kept: str) -> tuple[str, int]:
+    """Redact the unfinished constructs at the end of ``kept``, text a cut stopped short, and drop
+    the partial token they leave; returns the text and how many characters were dropped.
 
     A key whose END line was cut off would otherwise stay in the clear: _redact_pem needs both
-    lines. Anything else this finds is a value whose closing quote or "@" was cut off.
+    lines. Then a value whose closing quote or "@" was cut off, and a bearer token of any length.
+    Last, the characters after the last delimiter (_PARTIAL_TOKEN_REVERSED) go: what is left of a
+    value that a rule only hides whole (an address, a sibling's custom pattern) can't be told
+    apart from text that is fine to show, so it is dropped rather than guessed at. There is no
+    bound on how far back that goes: a runaway line with no delimiter near its end loses that part.
     """
     kept = _redact_pem(kept)
     if begin := _PEM_BEGIN.search(kept):
         kept = kept[: begin.start()] + "[pem redacted]"
     kept = _JSON_SECRET_CUT.sub(r"\1***", kept)
-    return _URL_PASSWORD_CUT.sub(r"\1:***", kept)
+    kept = _URL_PASSWORD_CUT.sub(r"\1:***", kept)
+    kept = _BEARER_CUT.sub(r"\1[redacted]", kept)
+    partial = _PARTIAL_TOKEN_REVERSED.match(kept[::-1])
+    dropped = partial.end() if partial else 0
+    return kept[: len(kept) - dropped], dropped
 
 
 def _redact_cuts(text: str) -> str:
-    """Apply _redact_before_cut to the text before each cut marker (see _CUT_MARKER)."""
+    """Apply _redact_before_cut to the text before each cut marker (see _CUT_MARKER), adding what it
+    dropped to the marker's count."""
     parts: list[str] = []
     done = 0
     for marker in _CUT_MARKER.finditer(text):
-        parts += [_redact_before_cut(text[done : marker.start()]), marker.group(0)]
+        kept, dropped = _redact_before_cut(text[done : marker.start()])
+        parts += [kept, f"...[truncated {int(marker.group(1)) + dropped} chars]"]
         done = marker.end()
     parts.append(text[done:])
     return "".join(parts)

@@ -1,8 +1,9 @@
 # Which mcp-server-shared commit this repo's shared files come from, and this
 # repo's package name (it replaces __PKG__). Written by
-# `python scripts/sync_shared.py --update`; see that script.
-# Excluded: remote (stdio only, no network exposure) and deploy (no installer).
+# `python scripts/sync_shared.py --update`; see that script. `version`, when
+# present, is the tag on that commit: a label only, the commit is the pin. An
+# optional `exclude = ["remote"]` names shared modules this repo doesn't take.
 repo = "SDNick484/mcp-server-shared"
-commit = "78237b4f6be2e8479b8f4cf117888322a18605e1"
+commit = "f9f07ddfe889dd1a9c205084f0bc50f345331422"
 package = "rew_mcp"
 exclude = ["remote", "deploy"]
