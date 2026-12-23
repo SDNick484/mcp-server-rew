@@ -96,3 +96,10 @@ and `deploy` are excluded in `shared.lock` (stdio only, no installer).
 
 Each feature ships with one bullet in `CHANGELOG.md` `[Unreleased]`, one bullet per new module in the layout list above,
 and, for a command, one line in `commands/__init__.py` `COMMANDS` and one row in the README command table.
+
+## Releases
+
+Version lives only in `src/rew_subopt/__init__.py` (`rew_mcp` re-exports it; `pyproject.toml` reads it). Bump it and add
+a CHANGELOG.md section for every release: pip treats a same-version install as already satisfied. Pushing tag `vX.Y.Z`
+runs `.github/workflows/release.yml` (PyPI trusted publishing, then a GitHub release). CONTRIBUTING.md has the steps and
+the one-time PyPI setup.

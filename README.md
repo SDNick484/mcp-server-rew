@@ -31,16 +31,16 @@ build steps in its README, install its udev rules so your user can open the USB 
 
 ### pip and uvx
 
-From a checkout (until a release is published):
+From PyPI:
 
 ```sh
 python -m venv ~/venvs/rew
-~/venvs/rew/bin/pip install .
+~/venvs/rew/bin/pip install mcp-server-rew
 ~/venvs/rew/bin/rew-subopt --help
 ```
 
-With `uvx`, from a checkout: `uvx --from . rew-subopt --help`. Once a release is on PyPI, the same commands take the
-package name: `uvx --from mcp-server-rew rew-subopt init` for the CLI, and `uvx mcp-server-rew` for the MCP server.
+With `uvx`, no venv to manage: `uvx --from mcp-server-rew rew-subopt init` for the CLI, and `uvx mcp-server-rew` for the
+MCP server. From a checkout, use `pip install .` or `uvx --from . rew-subopt --help` instead.
 
 Then run `rew-subopt init`. It writes the default config (once; it never overwrites one), lists the audio devices, and
 checks the mic calibration file. Edit the config to match your devices, your miniDSP outputs, and your mic.
