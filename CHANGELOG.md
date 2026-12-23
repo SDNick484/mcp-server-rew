@@ -2,7 +2,11 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
 ### Added
+
+- Release workflow (`.github/workflows/release.yml`): a `v*` tag builds the package, checks the tag against the version and the changelog, smoke-tests the wheel over stdio, publishes to PyPI through trusted publishing, and creates the GitHub release. CONTRIBUTING.md has the steps.
 
 - Project scaffold: installable package `mcp-server-rew` with the `rew-subopt` and `mcp-server-rew` entry points, the verification gate, CI (Python 3.11 to 3.14), Dependabot, and the shared-module sync from mcp-server-shared (`remote` and `deploy` excluded).
 - Core contracts: TOML config loader (`config.py`), log frequency grid and `Response` (`grid.py`), DSP state types and abstract backend (`dsp/base.py`), error types (`errors.py`), and the CLI command registry (`commands/__init__.py`).
