@@ -24,7 +24,7 @@ classifiers = [
 ]
 # Every runtime dependency the design needs is declared here, once, so parallel work never edits this list.
 dependencies = [
-    "mcp>=2.3,<3",
+    "mcp>=2.4,<3",
     "numpy>=1.26",
     "scipy>=1.11",
     "sounddevice>=0.4.6",  # imported lazily, inside rew_subopt/audio.py functions only (needs PortAudio)

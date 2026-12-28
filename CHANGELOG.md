@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The minimum `mcp` is now 2.4 (was 2.3), the release the tests run on, so an upgrade of an existing install moves to it.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added
